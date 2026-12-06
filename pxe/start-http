@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+
+for file in vmlinuz initrd.img filesystem.squashfs; do
+    if [ ! -r "/srv/andraser/live/$file" ] || [ ! -s "/srv/andraser/live/$file" ]; then
+        printf 'Missing, empty or unreadable andRaser boot artifact: %s\n' "$file" >&2
+        exit 1
+    fi
+done
+
+root=/run/andraser
+base="http://$PXE_ADDRESS:8080/live"
+ln -sfn /srv/andraser/live "$root/live"
+
+cat >"$root/boot.ipxe" <<EOF
+#!ipxe
+kernel $base/vmlinuz initrd=initrd.img boot=live components hostname=andraser locales=en_US.UTF-8 keyboard-layouts=us intel_iommu=off quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false udev.log_level=3 ip=dhcp BOOTIF=01-\${netX/mac:hexhyp} fetch=$base/filesystem.squashfs
+initrd --name initrd.img $base/initrd.img
+boot
+EOF
+
+exec busybox httpd -f -p "$PXE_ADDRESS:8080" -h "$root"

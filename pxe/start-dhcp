@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+
+case "$PXE_INTERFACE" in
+    ""|lo|*[!a-zA-Z0-9_.:-]*)
+        printf 'Invalid PXE LAN interface: %s\n' "$PXE_INTERFACE" >&2
+        exit 1
+        ;;
+esac
+
+if ! ip -o -4 addr show dev "$PXE_INTERFACE" scope global | awk -v expected="$PXE_ADDRESS" '
+    $3 == "inet" {
+        split($4, address, "/")
+        if (address[1] == expected) found = 1
+    }
+    END { exit !found }
+'; then
+    printf 'PXE_ADDRESS %s must be assigned to %s before starting DHCP.\n' "$PXE_ADDRESS" "$PXE_INTERFACE" >&2
+    exit 1
+fi
+
+exec dnsmasq --keep-in-foreground --conf-file=/dev/null --log-facility=- --log-dhcp \
+    --port=0 --interface="$PXE_INTERFACE" --except-interface=lo --bind-interfaces \
+    --dhcp-authoritative --dhcp-range="$DHCP_START,$DHCP_END,12h" \
+    --dhcp-option=option:router --dhcp-option=option:dns-server \
+    --dhcp-leasefile=/var/lib/misc/dnsmasq.leases \
+    --enable-tftp="$PXE_INTERFACE" --tftp-root=/srv/tftp \
+    --dhcp-userclass=set:ipxe,iPXE \
+    --dhcp-match=set:bios,option:client-arch,0 \
+    --dhcp-match=set:uefi64,option:client-arch,7 \
+    --dhcp-match=set:uefi64,option:client-arch,9 \
+    --dhcp-boot="tag:ipxe,http://$PXE_ADDRESS:8080/boot.ipxe,,$PXE_ADDRESS" \
+    --dhcp-boot="tag:!ipxe,tag:bios,undionly.kpxe,,$PXE_ADDRESS" \
+    --dhcp-boot="tag:!ipxe,tag:uefi64,snponly.efi,,$PXE_ADDRESS"

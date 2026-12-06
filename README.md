@@ -1,0 +1,67 @@
+# andRaser PXE server
+
+Boot the amd64 andRaser live image from an isolated Ethernet LAN. dnsmasq
+leases addresses on the selected interface and serves the BIOS and UEFI iPXE
+loaders over TFTP. iPXE loads the kernel and initramfs over HTTP, then Debian
+live-boot downloads the SquashFS into client RAM and starts andRaser.
+
+## Set up the LAN
+
+Use a Linux host with Docker Engine and Docker Compose. Connect the host and the
+PXE clients to a dedicated Ethernet switch or an isolated VLAN. Set a static IPv4
+address on the host's PXE interface and bring the link up. Keep this LAN unrouted
+and use this deployment as its only DHCP server. DHCP leases omit a default
+gateway and DNS server.
+
+Copy the example configuration:
+
+```sh
+cp .env.example .env
+```
+
+| Variable | Value |
+| --- | --- |
+| `PXE_INTERFACE` | Host interface connected to the isolated LAN |
+| `PXE_ADDRESS` | Static IPv4 address already assigned to that interface, without a prefix |
+| `DHCP_START`, `DHCP_END` | Inclusive lease pool in the same subnet, excluding the host address and other static addresses |
+| `PXE_IMAGE` | Name printed by the ISO importer |
+
+The example uses a host address of `192.168.77.1/24` and leases
+`192.168.77.100` through `192.168.77.199`. dnsmasq uses Linux host networking
+for DHCP broadcasts and limits DHCP and TFTP to `PXE_INTERFACE`. HTTP listens on
+`PXE_ADDRESS:8080`. Allow DHCP (UDP 67), TFTP (UDP 69 and the negotiated
+transfer ports), and HTTP (TCP 8080) on the PXE LAN if the host has a firewall.
+On a multi-homed host, restrict access to those services from other interfaces.
+
+## Import a build
+
+Install `bsdtar` (`libarchive-tools` on Debian). Copy the amd64 ISO from the
+andRaser build's `dist/` directory and keep its `.sha256` sidecar alongside
+it when available. Run this from the PXE repository:
+
+```sh
+sh scripts/import-iso.sh ~/Projects/andraser/dist/andraser-v1.0.0-amd64.iso
+```
+
+Use the actual ISO filename. The importer checks the sidecar when present and
+extracts the matching kernel and initramfs plus the live filesystem to
+`images/<iso-basename>/`. Set `PXE_IMAGE` in `.env` to the printed basename,
+without `.iso`. Docker mounts only the selected release and starts DHCP once HTTP
+is healthy.
+
+## Start and boot
+
+```sh
+docker compose up -d --build
+docker compose ps
+docker compose logs -f dhcp
+```
+
+Select IPv4 network boot on an amd64 client. Use legacy BIOS PXE or x86-64 UEFI
+PXE with Secure Boot disabled for the bundled iPXE loader. The client needs RAM
+for the full SquashFS download, the initramfs, and the running live system.
+
+To switch releases, wait for current boot transfers to finish. Run
+`docker compose down`, update `PXE_IMAGE` to a newly imported release, and run
+`docker compose up -d`. To roll back, select the previous imported release in
+the same way. Keep running deployments pointed at an unchanged image directory.
