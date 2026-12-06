@@ -57,9 +57,21 @@ docker compose ps
 docker compose logs -f dhcp
 ```
 
-Select IPv4 network boot on an amd64 client. Use legacy BIOS PXE or x86-64 UEFI
-PXE with Secure Boot disabled for the bundled iPXE loader. The client needs RAM
-for the full SquashFS download, the initramfs, and the running live system.
+Select IPv4 network boot on an amd64 client. Legacy BIOS uses iPXE directly.
+x86-64 UEFI uses the signed iPXE loader and supports Secure Boot when the
+client firmware trusts the Microsoft third-party UEFI CA and the andRaser
+build uses a Debian-signed kernel. iPXE uses Debian's signed shim to start
+that kernel when Secure Boot is enabled. Previously imported images with a
+Debian-signed kernel can be used as-is.
+
+Build the Compose image with internet access to Debian and GitHub to fetch the
+bootloaders. At boot time the client fetches the boot files from the PXE server
+on the isolated LAN. It needs RAM for the full SquashFS download, initramfs,
+and running live system.
+
+UEFI Secure Boot verifies the executable boot chain. The live initramfs and
+SquashFS are delivered over plain HTTP, so only connect trusted devices to the
+PXE LAN. See the [iPXE Secure Boot documentation](https://ipxe.org/secboot).
 
 To switch releases, wait for current boot transfers to finish. Run
 `docker compose down`, update `PXE_IMAGE` to a newly imported release, and run

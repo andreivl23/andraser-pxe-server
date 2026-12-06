@@ -38,11 +38,15 @@ trap 'rm -rf -- "$stage"' EXIT
 trap 'exit 1' HUP INT TERM
 bsdtar -tf "$iso" >"$stage/.members"
 
-# live-build copies the kernel and initramfs with their version suffixes.
-kernel=$(awk '/^(\.\/)?live\/vmlinuz(-[^/]+)?$/ { print }' "$stage/.members")
+# live-build's plain boot paths can hold the data for the versioned hard links.
+kernel=$(awk '/^(\.\/)?live\/vmlinuz$/ { print }' "$stage/.members")
+if [ -z "$kernel" ]; then
+    kernel=$(awk '/^(\.\/)?live\/vmlinuz-[^/]+$/ { print }' "$stage/.members")
+fi
 case "$kernel" in
-    ""|*'
-'*) fail "Expected exactly one kernel under /live in $filename." ;;
+    "") fail "No kernel found under /live in $filename." ;;
+    *'
+'*) fail "Multiple kernel versions or duplicate kernel entries under /live in $filename." ;;
 esac
 initrd="${kernel%/*}/initrd.img${kernel##*/vmlinuz}"
 squashfs="${kernel%/*}/filesystem.squashfs"

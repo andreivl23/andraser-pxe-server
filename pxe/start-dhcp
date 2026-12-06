@@ -31,4 +31,4 @@ exec dnsmasq --keep-in-foreground --conf-file=/dev/null --log-facility=- --log-d
     --dhcp-match=set:uefi64,option:client-arch,9 \
     --dhcp-boot="tag:ipxe,http://$PXE_ADDRESS:8080/boot.ipxe,,$PXE_ADDRESS" \
     --dhcp-boot="tag:!ipxe,tag:bios,undionly.kpxe,,$PXE_ADDRESS" \
-    --dhcp-boot="tag:!ipxe,tag:uefi64,snponly.efi,,$PXE_ADDRESS"
+    --dhcp-boot="tag:!ipxe,tag:uefi64,snponly-shim.efi,,$PXE_ADDRESS"
