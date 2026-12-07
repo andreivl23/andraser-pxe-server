@@ -10,6 +10,7 @@ RUN dpkg --add-architecture amd64 \
     && tar -xzf ipxeboot.tar.gz ipxeboot/x86_64-sb \
     && install -D -m 0644 ipxeboot/x86_64-sb/snponly-shim.efi /boot-assets/tftp/snponly-shim.efi \
     && install -m 0644 ipxeboot/x86_64-sb/snponly.efi /boot-assets/tftp/ \
+    && cp /boot-assets/tftp/snponly.efi /boot-assets/tftp/ipxe.efi \
     && apt-get download shim-signed:amd64 \
     && dpkg-deb -x shim-signed_*.deb debian-shim \
     && install -D -m 0644 debian-shim/usr/lib/shim/shimx64.efi.signed /boot-assets/http/debian-shimx64.efi

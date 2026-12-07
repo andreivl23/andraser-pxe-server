@@ -64,6 +64,10 @@ build uses a Debian-signed kernel. iPXE uses Debian's signed shim to start
 that kernel when Secure Boot is enabled. Previously imported images with a
 Debian-signed kernel can be used as-is.
 
+The TFTP server offers `snponly-shim.efi` first. Some UEFI clients, including
+the HP EliteDesk 800 G4, then request `ipxe.efi`. The server provides the same
+signed loader at both `ipxe.efi` and `snponly.efi`.
+
 Build the Compose image with internet access to Debian and GitHub to fetch the
 bootloaders. At boot time the client fetches the boot files from the PXE server
 on the isolated LAN. It needs RAM for the full SquashFS download, initramfs,
