@@ -1,35 +1,33 @@
 x-pxe-image: &pxe-image
   image: andraser-pxe:local
   build: .
-  network_mode: host
   restart: unless-stopped
 
 services:
   http:
     <<: *pxe-image
+    network_mode: host
     command: ["/usr/local/bin/start-http"]
     user: "65534:65534"
     cap_drop: [ALL]
     read_only: true
     tmpfs:
-      - /run/andraser:uid=65534,gid=65534,mode=0755
+      - /tmp:uid=65534,gid=65534,mode=0700
     environment:
       PXE_ADDRESS: "${PXE_ADDRESS:?Set the PXE LAN IPv4 address in .env}"
+      PXE_IMAGE: "${PXE_IMAGE:-}"
     volumes:
-      - type: bind
-        source: ./images/${PXE_IMAGE:?Set the imported image name in .env}
-        target: /srv/andraser/live
-        read_only: true
-        bind:
-          create_host_path: false
+      - ./images:/srv/andraser/legacy:ro
+      - releases:/var/lib/andraser:ro
     healthcheck:
-      test: ["CMD-SHELL", "busybox wget -qO /dev/null http://$$PXE_ADDRESS:8080/boot.ipxe"]
+      test: ["CMD-SHELL", "busybox wget -qO /dev/null http://$$PXE_ADDRESS:8080/health"]
       interval: 5s
       timeout: 2s
       retries: 3
 
   dhcp:
     <<: *pxe-image
+    network_mode: host
     command: ["/usr/local/bin/start-dhcp"]
     depends_on:
       http:
@@ -44,5 +42,25 @@ services:
     volumes:
       - dhcp-leases:/var/lib/misc
 
+  admin:
+    <<: *pxe-image
+    profiles: [admin]
+    network_mode: host
+    command: ["python3", "-m", "web.start_admin"]
+    user: "65534:65534"
+    cap_drop: [ALL]
+    read_only: true
+    environment:
+      PXE_INTERFACE: "${PXE_INTERFACE:?Set the dedicated LAN interface in .env}"
+      PXE_ADDRESS: "${PXE_ADDRESS:?Set the PXE LAN IPv4 address in .env}"
+      PXE_ADMIN_PASSWORD: "${PXE_ADMIN_PASSWORD:-}"
+      PXE_IMAGE: "${PXE_IMAGE:-}"
+    volumes:
+      - ./images:/srv/andraser/legacy:ro
+      - releases:/var/lib/andraser
+    tmpfs:
+      - /tmp:uid=65534,gid=65534,mode=0700
+
 volumes:
   dhcp-leases:
+  releases:

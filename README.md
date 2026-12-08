@@ -24,7 +24,8 @@ cp .env.example .env
 | `PXE_INTERFACE` | Host interface connected to the isolated LAN |
 | `PXE_ADDRESS` | Static IPv4 address already assigned to that interface, without a prefix |
 | `DHCP_START`, `DHCP_END` | Inclusive lease pool in the same subnet, excluding the host address and other static addresses |
-| `PXE_IMAGE` | Name printed by the ISO importer |
+| `PXE_IMAGE` | Optional fallback for existing CLI imports. Use the name printed by the ISO importer. |
+| `PXE_ADMIN_PASSWORD` | Password for the `admin` user when the optional `admin` profile is enabled |
 
 The example uses a host address of `192.168.77.1/24` and leases
 `192.168.77.100` through `192.168.77.199`. dnsmasq uses Linux host networking
@@ -33,7 +34,36 @@ for DHCP broadcasts and limits DHCP and TFTP to `PXE_INTERFACE`. HTTP listens on
 transfer ports), and HTTP (TCP 8080) on the PXE LAN if the host has a firewall.
 On a multi-homed host, restrict access to those services from other interfaces.
 
-## Import a build
+## Manage boot images in the browser
+
+Set `PXE_ADMIN_PASSWORD` in `.env` to a random password of at least 24
+characters. You can generate one with `openssl rand -hex 24`. Restrict this
+file with `chmod 600 .env` and start the admin profile:
+
+```sh
+docker compose --profile admin up -d --build
+```
+
+Connect your workstation to the isolated PXE LAN and open
+`http://192.168.77.1:8081/`, using your configured `PXE_ADDRESS` in place of
+the example address. Sign in as `admin` with the password from `.env`.
+The admin service binds TCP 8081 to both `PXE_ADDRESS` and `PXE_INTERFACE`.
+If the server has a firewall, allow TCP 8081 on the PXE interface. The UI
+uses plain HTTP on the isolated LAN, so use a password dedicated to this UI.
+
+Upload an andRaser ISO up to 4 GiB, with its optional `.sha256` sidecar.
+Uploads are staged on disk and validated before the extracted files become
+available. Select **Activate** to use an image for new boots. Select a
+previous image to roll back. Clients that already fetched their boot script
+keep using its original release URLs.
+
+The `releases` Docker volume stores browser imports and the active selection
+across normal container restarts and rebuilds. Back up this volume to retain
+the selection and releases. An existing `PXE_IMAGE` in `.env` serves as the
+initial selection until you activate a release. Existing CLI imports still
+appear in the UI and remain available for rollback.
+
+## Import a build from the command line
 
 Install `bsdtar` (`libarchive-tools` on Debian). Copy the amd64 ISO from the
 andRaser build's `dist/` directory and keep its `.sha256` sidecar alongside
@@ -45,9 +75,10 @@ sh scripts/import-iso.sh ~/Projects/andraser/dist/andraser-v1.0.0-amd64.iso
 
 Use the actual ISO filename. The importer checks the sidecar when present and
 extracts the matching kernel and initramfs plus the live filesystem to
-`images/<iso-basename>/`. Set `PXE_IMAGE` in `.env` to the printed basename,
-without `.iso`. Docker mounts only the selected release and starts DHCP once HTTP
-is healthy.
+`images/<iso-basename>/`. When using Compose without the admin profile, set
+`PXE_IMAGE` in `.env` to the basename printed by the importer and run
+`docker compose up -d` to apply the updated fallback. A selection made in the UI
+takes precedence over `PXE_IMAGE`.
 
 ## Start and boot
 
@@ -77,7 +108,5 @@ UEFI Secure Boot verifies the executable boot chain. The live initramfs and
 SquashFS are delivered over plain HTTP, so only connect trusted devices to the
 PXE LAN. See the [iPXE Secure Boot documentation](https://ipxe.org/secboot).
 
-To switch releases, wait for current boot transfers to finish. Run
-`docker compose down`, update `PXE_IMAGE` to a newly imported release, and run
-`docker compose up -d`. To roll back, select the previous imported release in
-the same way. Keep running deployments pointed at an unchanged image directory.
+Keep published image directories intact while clients may still be booting
+from them.

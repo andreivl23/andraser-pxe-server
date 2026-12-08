@@ -28,7 +28,7 @@ if [ -f "$iso.sha256" ]; then
 fi
 
 repo=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-images="$repo/images"
+images="${ANDRASER_IMPORT_DIR:-$repo/images}"
 destination="$images/$release"
 mkdir -p -- "$images"
 [ ! -e "$destination" ] || fail "Image already imported: $destination"

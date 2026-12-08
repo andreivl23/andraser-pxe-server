@@ -1,0 +1,26 @@
+:root {
+  color-scheme: dark;
+  font: 16px/1.5 system-ui, sans-serif;
+  background: #101914;
+  color: #e8eee8;
+}
+
+body { margin: 0; }
+main { width: min(52rem, calc(100% - 2rem)); margin: 3rem auto; }
+h1 { margin: 0 0 1.5rem; font-size: clamp(2rem, 5vw, 3.25rem); }
+h2 { margin: 0 0 1rem; font-size: 1.2rem; }
+section { padding: clamp(1rem, 4vw, 2rem); background: #1a251e; border: 1px solid #35443a; border-radius: .75rem; }
+form { display: grid; justify-items: start; gap: .55rem; }
+form span, small, code { color: #b7c7ba; }
+input { max-width: 100%; margin-bottom: .65rem; }
+button { font: inherit; font-weight: 650; color: #142016; background: #b7e5a3; border: 0; border-radius: .35rem; padding: .45rem .8rem; cursor: pointer; }
+button:disabled { opacity: .6; cursor: wait; }
+:focus-visible { outline: 2px solid #ffdd90; outline-offset: 3px; }
+progress { width: min(24rem, 100%); accent-color: #b7e5a3; }
+#status { min-height: 1.5em; overflow-wrap: anywhere; }
+#status.error { color: #ffbaaa; }
+.releases { list-style: none; margin: 0; padding: 0; }
+.releases li { display: flex; align-items: center; gap: 1rem; justify-content: space-between; padding: .8rem 0; border-top: 1px solid #35443a; }
+.image { min-width: 0; overflow-wrap: anywhere; }
+.image code, .image small { display: block; font-size: .75rem; }
+.active { color: #b7e5a3; font-weight: 650; }

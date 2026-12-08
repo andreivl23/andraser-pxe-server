@@ -18,7 +18,7 @@ RUN dpkg --add-architecture amd64 \
 FROM debian:trixie-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends busybox dnsmasq-base iproute2 ipxe \
+    && apt-get install -y --no-install-recommends busybox dnsmasq-base iproute2 ipxe gunicorn python3-flask libarchive-tools \
     && install -D -m 0644 /usr/lib/ipxe/undionly.kpxe /srv/tftp/undionly.kpxe \
     && rm -rf /var/lib/apt/lists/*
 
@@ -26,4 +26,8 @@ COPY --from=boot-assets /boot-assets/tftp/ /srv/tftp/
 COPY --from=boot-assets /boot-assets/http/ /srv/andraser/
 
 COPY pxe/start-http pxe/start-dhcp /usr/local/bin/
-RUN chmod 0755 /usr/local/bin/start-http /usr/local/bin/start-dhcp
+WORKDIR /opt/andraser-pxe
+COPY scripts/import-iso.sh scripts/
+COPY web/ web/
+RUN chmod 0755 /usr/local/bin/start-http /usr/local/bin/start-dhcp \
+    && install -d -o 65534 -g 65534 /var/lib/andraser

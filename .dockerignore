@@ -1,5 +1,11 @@
 *
 !Dockerfile
 !pxe/
-!pxe/start-http
 !pxe/start-dhcp
+!pxe/start-http
+!scripts/
+!scripts/import-iso.sh
+!web/
+!web/**
+web/**/__pycache__/
+web/**/*.pyc

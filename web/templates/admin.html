@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>andRaser PXE</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
+  <script defer src="{{ url_for('static', filename='admin.js') }}"></script>
+</head>
+<body>
+  <main>
+    <h1>andRaser PXE</h1>
+    <section aria-labelledby="upload-title">
+      <h2 id="upload-title">Import an image</h2>
+      <form id="upload">
+        <label for="iso">andRaser ISO</label>
+        <input id="iso" type="file" accept=".iso" required>
+        <label for="checksum">SHA-256 sidecar <span>(optional)</span></label>
+        <input id="checksum" type="file" accept=".sha256">
+        <button type="submit">Upload ISO</button>
+        <progress id="progress" max="100" aria-label="Upload progress" hidden></progress>
+      </form>
+    </section>
+    <p id="status" role="status" aria-live="polite"></p>
+    <section aria-labelledby="release-title">
+      <h2 id="release-title">Boot images</h2>
+      {% if images %}
+      <ul class="releases">
+        {% for image in images %}
+        <li>
+          <div class="image">
+            <strong>{{ image.name }}</strong>
+            {% if image.digest %}
+            <code title="ISO SHA-256">{{ image.digest }}</code>
+            {% else %}
+            <small>Existing import</small>
+            {% endif %}
+          </div>
+          <span class="active"{% if active != image.key %} hidden{% endif %}>Active</span>
+          <button type="button" class="activate" data-key="{{ image.key }}"{% if active == image.key %} hidden{% endif %}>Activate</button>
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>Upload an ISO to make it available for activation.</p>
+      {% endif %}
+    </section>
+  </main>
+</body>
+</html>
