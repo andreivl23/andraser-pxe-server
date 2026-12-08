@@ -61,6 +61,21 @@ services:
     tmpfs:
       - /tmp:uid=65534,gid=65534,mode=0700
 
+  builder:
+    profiles: [builder]
+    image: andraser-pxe-builder:local
+    build:
+      context: .
+      dockerfile: Dockerfile.builder
+    platform: linux/amd64
+    init: true
+    privileged: true
+    restart: unless-stopped
+    environment:
+      ANDRASER_BUILD_REF: "${ANDRASER_BUILD_REF:-refs/heads/main}"
+    volumes:
+      - releases:/var/lib/andraser
+
 volumes:
   dhcp-leases:
   releases:

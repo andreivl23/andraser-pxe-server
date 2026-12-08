@@ -1,5 +1,6 @@
 *
 !Dockerfile
+!Dockerfile.builder
 !pxe/
 !pxe/start-dhcp
 !pxe/start-http

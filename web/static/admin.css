@@ -24,3 +24,9 @@ progress { width: min(24rem, 100%); accent-color: #b7e5a3; }
 .image { min-width: 0; overflow-wrap: anywhere; }
 .image code, .image small { display: block; font-size: .75rem; }
 .active { color: #b7e5a3; font-weight: 650; }
+#builder { margin-bottom: 1.5rem; }
+#build-status { margin: .75rem 0 0; }
+#build-source { overflow-wrap: anywhere; }
+#build-result { color: #b7e5a3; }
+#build-details { margin-top: .75rem; }
+#build-log { max-height: 20rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }

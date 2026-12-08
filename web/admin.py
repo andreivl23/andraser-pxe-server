@@ -1,18 +1,15 @@
 import errno
-import fcntl
 import hmac
 import json
 import os
-import subprocess
-from hashlib import sha256
-from pathlib import Path
-from tempfile import TemporaryDirectory
 
 from flask import Flask, abort, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
+from . import builds
+from .imports import InvalidImage, import_image, import_lock
 from .releases import (
-    DIGEST, LEGACY, NAME, RELEASES, STATE, activate, ready_release, selected_release,
+    DIGEST, LEGACY, NAME, RELEASES, activate, ready_release, selected_release,
 )
 
 app = Flask(__name__)
@@ -21,7 +18,6 @@ PASSWORD = os.environ.get("PXE_ADMIN_PASSWORD", "")
 if len(PASSWORD) < 24:
     raise RuntimeError("Set PXE_ADMIN_PASSWORD to at least 24 characters to enable the admin UI.")
 
-IMPORTER = Path(__file__).resolve().parents[1] / "scripts" / "import-iso.sh"
 
 
 @app.before_request
@@ -67,7 +63,7 @@ def index():
         key = f"releases/{path.name}"
         if ready_release(key):
             metadata = json.loads((path / "release.json").read_text(encoding="utf-8"))
-            images.append({"key": key, "name": metadata["filename"], "digest": path.name})
+            images.append({"key": key, "name": metadata["filename"], "digest": path.name, "commit": metadata.get("commit")})
     for path in sorted(LEGACY.glob("*")):
         key = f"legacy/{path.name}"
         if ready_release(key):
@@ -98,54 +94,30 @@ def import_iso():
     if request.content_length > app.config["MAX_CONTENT_LENGTH"]:
         abort(413, "The ISO exceeds the 4 GiB upload limit.")
 
-    with (STATE / ".import-lock").open("a") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            abort(409, "An import is already running. Try again when it finishes.")
-        with TemporaryDirectory(prefix=".upload-", dir=STATE) as staging:
-            return stage_release(Path(staging), filename, expected)
+    try:
+        with import_lock():
+            result = import_image(request.stream, filename, expected)
+    except BlockingIOError:
+        abort(409, "An import is already running. Try again when it finishes.")
+    except InvalidImage as error:
+        abort(422, str(error))
+    return jsonify(result), 200 if result["duplicate"] else 201
 
 
-def stage_release(staging, filename, expected):
-    digest = sha256()
-    iso = staging / filename
-    with iso.open("wb") as target:
-        for chunk in iter(lambda: request.stream.read(1024 * 1024), b""):
-            digest.update(chunk)
-            target.write(chunk)
-    with iso.open("rb") as source:
-        source.seek(16 * 2048 + 1)
-        if source.read(5) != b"CD001":
-            abort(422, "The uploaded file is missing the ISO 9660 volume descriptor.")
+@app.get("/api/build")
+def build_status():
+    with builds.queue_lock():
+        job = builds.status()
+        return jsonify(available=builds.worker_online(), job=job, log=builds.log_tail() if job and job["state"] != "queued" else "")
 
-    checksum = digest.hexdigest()
-    if expected and not hmac.compare_digest(checksum, expected):
-        abort(422, "The uploaded ISO does not match the SHA-256 checksum.")
-    key = f"releases/{checksum}"
-    if ready_release(key):
-        return jsonify(key=key, duplicate=True)
 
-    extracted = staging / "extracted"
-    completed = subprocess.run(
-        ["sh", str(IMPORTER), str(iso)],
-        env={**os.environ, "ANDRASER_IMPORT_DIR": str(extracted)},
-        capture_output=True, text=True, errors="replace", check=False,
-    )
-    if completed.returncode:
-        reason = completed.stderr.strip()
-        abort(422, reason[-1500:] or "Unable to extract the andRaser boot files.")
-    directory = extracted / filename[:-4]
-    with (directory / "vmlinuz").open("rb") as kernel:
-        kernel.seek(0x202)
-        if kernel.read(4) != b"HdrS":
-            abort(422, "The ISO kernel is missing the x86 Linux boot header.")
-    with (directory / "filesystem.squashfs").open("rb") as filesystem:
-        if filesystem.read(4) != b"hsqs":
-            abort(422, "The ISO live filesystem is missing the SquashFS header.")
-    (directory / "release.json").write_text(
-        json.dumps({"filename": filename}) + "\n", encoding="utf-8"
-    )
-    RELEASES.mkdir(exist_ok=True)
-    directory.rename(RELEASES / checksum)
-    return jsonify(key=key, duplicate=False), 201
+@app.post("/api/build")
+def queue_build():
+    with builds.queue_lock():
+        if not builds.worker_online():
+            abort(503, "Start the optional builder service to build from Git.")
+        job = builds.status()
+        if job and job["state"] in builds.PENDING:
+            abort(409, "A build is already queued or running.")
+        builds.save({"state": "queued"})
+    return jsonify(state="queued"), 202

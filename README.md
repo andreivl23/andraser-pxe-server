@@ -63,6 +63,31 @@ the selection and releases. An existing `PXE_IMAGE` in `.env` serves as the
 initial selection until you activate a release. Existing CLI imports still
 appear in the UI and remain available for rollback.
 
+## Build a new image from Git
+
+On an amd64 Linux Docker host with outbound access to Codeberg and Debian,
+enable both profiles.
+
+```sh
+docker compose --profile admin --profile builder up -d --build
+```
+
+Open the admin UI and select **Build image**. The builder fetches the configured
+`ANDRASER_BUILD_REF` from the official andRaser repository. It defaults to
+`refs/heads/main`. Set the reference in `.env` to a trusted tag or commit to
+build a specific revision. The UI shows the resolved commit, build status,
+and the latest build log. One job can run at a time.
+
+A successful build appears under **Boot images** after refreshing the list.
+Select **Activate** when ready to use it for new boots. The current release
+serves clients throughout the build and stays selected until you activate a
+release. You can stop the builder independently with `docker compose stop builder`.
+
+Debian and its build tools live in the builder image. The builder runs in
+privileged mode for live-build's mounts and chroots. Enable it only on a host
+where you trust the configured andRaser revision. Its network is separate from
+the PXE listener and it does not expose a port or mount the Docker socket.
+
 ## Import a build from the command line
 
 Install `bsdtar` (`libarchive-tools` on Debian). Copy the amd64 ISO from the

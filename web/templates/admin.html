@@ -22,6 +22,17 @@
       </form>
     </section>
     <p id="status" role="status" aria-live="polite"></p>
+    <section id="builder" aria-labelledby="builder-title">
+      <h2 id="builder-title">Build from Git</h2>
+      <button id="build-image" type="button" disabled>Build image</button>
+      <p id="build-status" role="status">Checking builder status…</p>
+      <p id="build-source" hidden></p>
+      <a id="build-result" href="/" hidden>Refresh boot images</a>
+      <details id="build-details" hidden>
+        <summary>Build log</summary>
+        <pre id="build-log"></pre>
+      </details>
+    </section>
     <section aria-labelledby="release-title">
       <h2 id="release-title">Boot images</h2>
       {% if images %}
@@ -32,6 +43,9 @@
             <strong>{{ image.name }}</strong>
             {% if image.digest %}
             <code title="ISO SHA-256">{{ image.digest }}</code>
+            {% if image.commit %}
+            <code title="andRaser Git commit">Git {{ image.commit }}</code>
+            {% endif %}
             {% else %}
             <small>Existing import</small>
             {% endif %}

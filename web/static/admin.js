@@ -85,6 +85,74 @@ for (const button of activationButtons) {
   });
 }
 
+const buildButton = document.querySelector("#build-image");
+const buildStatus = document.querySelector("#build-status");
+const buildSource = document.querySelector("#build-source");
+const buildResult = document.querySelector("#build-result");
+const buildDetails = document.querySelector("#build-details");
+const buildLog = document.querySelector("#build-log");
+let submittingBuild = false;
+
+const buildMessages = {
+  queued: "Build queued.",
+  building: "Building the andRaser ISO…",
+  importing: "Validating and importing the ISO…",
+  succeeded: "Image imported. Refresh the boot images to activate it.",
+  failed: "Build failed.",
+};
+
+async function refreshBuild() {
+  const response = await fetch("/api/build");
+  if (!response.ok) throw new Error("Unable to read builder status.");
+  const { available, job, log } = await response.json();
+  if (submittingBuild) return;
+  const state = job?.state;
+  buildButton.disabled = !available || ["queued", "building", "importing"].includes(state);
+  buildStatus.textContent = job?.message || buildMessages[state] ||
+    (available ? "Ready to build." : "Builder is disabled. Start the builder profile to build an image.");
+  if (!available && buildButton.disabled && ["queued", "building", "importing"].includes(state)) {
+    buildStatus.textContent = "Builder stopped. Start it again to recover the job.";
+  }
+  buildSource.textContent = job?.commit || job?.ref || "";
+  buildSource.hidden = !buildSource.textContent;
+  buildResult.hidden = state !== "succeeded";
+  buildDetails.hidden = !log;
+  if (buildLog.textContent !== log) buildLog.textContent = log;
+}
+
+async function pollBuild() {
+  try {
+    await refreshBuild();
+  } catch (error) {
+    buildButton.disabled = true;
+    buildStatus.textContent = error.message;
+  } finally {
+    setTimeout(pollBuild, 4000);
+  }
+}
+
+buildButton.addEventListener("click", async () => {
+  submittingBuild = true;
+  buildButton.disabled = true;
+  try {
+    const response = await fetch("/api/build", {
+      method: "POST",
+      headers: { "X-PXE-Action": "1" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    buildStatus.textContent = buildMessages.queued;
+    buildDetails.hidden = true;
+    buildResult.hidden = true;
+  } catch (error) {
+    buildStatus.textContent = error.message;
+  } finally {
+    submittingBuild = false;
+  }
+});
+
+pollBuild();
+
 const importStatus = sessionStorage.getItem("importStatus");
 if (importStatus) {
   sessionStorage.removeItem("importStatus");
