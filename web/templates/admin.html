@@ -52,12 +52,20 @@
           </div>
           <span class="active"{% if active != image.key %} hidden{% endif %}>Active</span>
           <button type="button" class="activate" data-key="{{ image.key }}"{% if active == image.key %} hidden{% endif %}>Activate</button>
+          {% if image.digest %}
+          <button type="button" class="delete" data-key="{{ image.key }}" data-name="{{ image.name }}"{% if active == image.key %} hidden{% endif %}>Delete</button>
+          {% endif %}
         </li>
         {% endfor %}
       </ul>
       {% else %}
       <p>Upload an ISO to make it available for activation.</p>
       {% endif %}
+    </section>
+    <section id="server-update" aria-labelledby="server-update-title">
+      <h2 id="server-update-title">PXE server updates</h2>
+      <button id="update-server" type="button" disabled>Update PXE server</button>
+      <p id="update-status" role="status">Checking updater status…</p>
     </section>
   </main>
 </body>

@@ -63,6 +63,33 @@ the selection and releases. An existing `PXE_IMAGE` in `.env` serves as the
 initial selection until you activate a release. Existing CLI imports still
 appear in the UI and remain available for rollback.
 
+Use **Delete** next to an inactive image imported through the UI or built by the
+server. A 15-minute grace period after activation keeps previous boot URLs
+available for clients already downloading the image. Existing command-line
+imports stay in `images/` and are managed from the command line.
+
+## Update the PXE server from the browser
+
+On a systemd Docker host, install the host updater once from the root-owned
+production checkout. The checkout needs internet access and a clean `main`
+branch tracking this repository as `origin`.
+
+```sh
+sudo bash scripts/update-server.sh install
+docker compose --profile admin up -d --build admin
+```
+
+Open the admin UI and select **Update PXE server**. The host updater checks
+`origin/main`, builds the new service images before replacing the running
+containers, and applies fast-forward updates. It keeps the previously running
+profiles and tries to restore the previous service images if startup fails.
+Schedule an update between PXE boots to avoid interrupting downloads.
+
+The host timer consumes a fixed update request from the admin UI. It runs Git
+and Docker on the host. The UI shares only the request and status directory
+with the updater. Check failures with
+`journalctl -u andraser-pxe-update.service`.
+
 ## Build a new image from Git
 
 On an amd64 Linux Docker host with outbound access to Codeberg and Debian,

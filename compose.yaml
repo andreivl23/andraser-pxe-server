@@ -58,8 +58,18 @@ services:
     volumes:
       - ./images:/srv/andraser/legacy:ro
       - releases:/var/lib/andraser
+      - ./.pxe-update:/run/andraser-pxe-update
     tmpfs:
       - /tmp:uid=65534,gid=65534,mode=0700
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          ss -Hltn '( sport = :8081 )' | grep -Fq "$$PXE_ADDRESS%$$PXE_INTERFACE:8081"
+          && python3 -c 'from web.admin import app; assert app.test_client().get("/").status_code == 401'
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
   builder:
     profiles: [builder]
@@ -75,6 +85,11 @@ services:
       ANDRASER_BUILD_REF: "${ANDRASER_BUILD_REF:-refs/heads/main}"
     volumes:
       - releases:/var/lib/andraser
+    healthcheck:
+      test: ["CMD", "python3", "-c", "from web.builds import worker_online; assert worker_online()"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
 
 volumes:
   dhcp-leases:

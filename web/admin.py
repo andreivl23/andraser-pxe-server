@@ -2,14 +2,16 @@ import errno
 import hmac
 import json
 import os
+from tempfile import TemporaryDirectory
 
 from flask import Flask, abort, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
-from . import builds
+from . import builds, updates
 from .imports import InvalidImage, import_image, import_lock
 from .releases import (
-    DIGEST, LEGACY, NAME, RELEASES, activate, ready_release, selected_release,
+    DIGEST, LEGACY, NAME, RELEASES, activate, ready_release, recent_activation,
+    selected_release, selection_lock,
 )
 
 app = Flask(__name__)
@@ -75,10 +77,35 @@ def index():
 def change_active_release():
     data = request.get_json()
     key = data.get("key") if isinstance(data, dict) else None
-    if not isinstance(key, str) or not ready_release(key):
-        abort(404, "Release is unavailable.")
-    activate(key)
+    with selection_lock():
+        if not isinstance(key, str) or not ready_release(key):
+            abort(404, "Release is unavailable.")
+        if selected_release() != key:
+            activate(key)
     return jsonify(active=key)
+
+
+@app.post("/api/delete")
+def delete_release():
+    data = request.get_json()
+    key = data.get("key") if isinstance(data, dict) else None
+    if not isinstance(key, str) or not key.startswith("releases/"):
+        abort(404, "Only web-managed images can be removed here.")
+    try:
+        with import_lock(), selection_lock():
+            directory = ready_release(key)
+            if not directory:
+                abort(404, "Release is unavailable.")
+            if selected_release() == key:
+                abort(409, "Activate another image before deleting the active release.")
+            if recent_activation():
+                abort(409, "Wait 15 minutes after switching images so current boots can finish.")
+            # Remove the published name atomically before freeing the disk space.
+            with TemporaryDirectory(prefix=".delete-", dir=RELEASES) as staging:
+                directory.rename(os.path.join(staging, "release"))
+    except BlockingIOError:
+        abort(409, "An import is running. Try again when it finishes.")
+    return jsonify(deleted=key)
 
 
 @app.post("/api/import")
@@ -114,10 +141,35 @@ def build_status():
 @app.post("/api/build")
 def queue_build():
     with builds.queue_lock():
+        if updates.status()["state"] in {"queued", "checking", "building", "applying"}:
+            abort(409, "Wait for the PXE server update to finish.")
         if not builds.worker_online():
             abort(503, "Start the optional builder service to build from Git.")
         job = builds.status()
         if job and job["state"] in builds.PENDING:
             abort(409, "A build is already queued or running.")
         builds.save({"state": "queued"})
+    return jsonify(state="queued"), 202
+
+
+@app.get("/api/update")
+def update_status():
+    return jsonify(updates.status())
+
+
+@app.post("/api/update")
+def update_server():
+    with builds.queue_lock():
+        status = updates.status()
+        if status["state"] in {"queued", "checking", "building", "applying"}:
+            abort(409, "A PXE server update is already pending.")
+        if not status["available"]:
+            abort(503, "Install and start the host updater to enable PXE server updates.")
+        job = builds.status()
+        if job and job["state"] in builds.PENDING:
+            abort(409, "Wait for the andRaser image build to finish.")
+        try:
+            updates.request_update()
+        except FileExistsError:
+            abort(409, "A PXE server update is already pending.")
     return jsonify(state="queued"), 202

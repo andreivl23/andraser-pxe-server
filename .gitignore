@@ -1,3 +1,4 @@
 /.env
+/.pxe-update/
 /images/
 __pycache__/

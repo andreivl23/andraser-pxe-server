@@ -75,12 +75,35 @@ for (const button of activationButtons) {
         const active = result.active === element.dataset.key;
         element.hidden = active;
         element.previousElementSibling.hidden = !active;
+        const deleteButton = element.parentElement.querySelector(".delete");
+        if (deleteButton) deleteButton.hidden = active;
       }
       showStatus("Active image updated for new boots.");
     } catch (error) {
       showStatus(error.message, true);
     } finally {
       activationButtons.forEach((element) => { element.disabled = false; });
+    }
+  });
+}
+
+for (const button of document.querySelectorAll(".delete")) {
+  button.addEventListener("click", async () => {
+    if (!confirm(`Delete ${button.dataset.name} from the PXE server?`)) return;
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-PXE-Action": "1" },
+        body: JSON.stringify({ key: button.dataset.key }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      sessionStorage.setItem("importStatus", "Image deleted.");
+      location.reload();
+    } catch (error) {
+      showStatus(error.message, true);
+      button.disabled = false;
     }
   });
 }
@@ -152,6 +175,63 @@ buildButton.addEventListener("click", async () => {
 });
 
 pollBuild();
+
+const updateButton = document.querySelector("#update-server");
+const updateStatus = document.querySelector("#update-status");
+const busyUpdateStates = ["queued", "checking", "building", "applying"];
+const updateMessages = {
+  queued: "Update queued.",
+  checking: "Checking for a newer server version…",
+  building: "Building the new server containers…",
+  applying: "Restarting the server services. The page will reconnect automatically.",
+  current: "The server is already up to date.",
+  updated: "The PXE server was updated. Refresh the page to load the latest UI.",
+  failed: "Update failed. Check the host updater log.",
+};
+let submittingUpdate = false;
+
+async function pollUpdate() {
+  try {
+    const response = await fetch("/api/update");
+    if (!response.ok) throw new Error();
+    const update = await response.json();
+    if (submittingUpdate) return;
+    updateButton.disabled = !update.available || busyUpdateStates.includes(update.state);
+    updateStatus.textContent = updateMessages[update.state] ||
+      (update.available ? "Ready to check for updates." : "Host updater is unavailable.");
+    if (["current", "updated"].includes(update.state) && update.detail) {
+      updateStatus.textContent += ` (${update.detail})`;
+    } else if (update.state === "failed" && update.detail === "rollback") {
+      updateStatus.textContent = "The update failed and the previous services could not be restored. Check the host updater log.";
+    }
+  } catch {
+    updateStatus.textContent = "Waiting to reconnect to the PXE server…";
+    updateButton.disabled = true;
+  } finally {
+    setTimeout(pollUpdate, 4000);
+  }
+}
+
+updateButton.addEventListener("click", async () => {
+  if (!confirm("Update the PXE server? Its services may briefly restart.")) return;
+  submittingUpdate = true;
+  updateButton.disabled = true;
+  try {
+    const response = await fetch("/api/update", {
+      method: "POST",
+      headers: { "X-PXE-Action": "1" },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error);
+    updateStatus.textContent = updateMessages.queued;
+  } catch (error) {
+    updateStatus.textContent = error.message;
+  } finally {
+    submittingUpdate = false;
+  }
+});
+
+pollUpdate();
 
 const importStatus = sessionStorage.getItem("importStatus");
 if (importStatus) {

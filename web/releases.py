@@ -1,5 +1,8 @@
+import fcntl
 import os
 import re
+import time
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -38,6 +41,21 @@ def selected_release():
     except FileNotFoundError:
         legacy = os.environ.get("PXE_IMAGE", "")
         return f"legacy/{legacy}" if legacy else ""
+
+
+@contextmanager
+def selection_lock():
+    with (STATE / ".selection-lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def recent_activation():
+    try:
+        # Keep all older URLs available briefly for clients already booting.
+        return time.time() - (STATE / "active").stat().st_mtime < 15 * 60
+    except FileNotFoundError:
+        return False
 
 
 def activate(key):

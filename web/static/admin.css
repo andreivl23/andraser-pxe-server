@@ -24,7 +24,10 @@ progress { width: min(24rem, 100%); accent-color: #b7e5a3; }
 .image { min-width: 0; overflow-wrap: anywhere; }
 .image code, .image small { display: block; font-size: .75rem; }
 .active { color: #b7e5a3; font-weight: 650; }
+.delete { background: transparent; color: #ffbaaa; border: 1px solid #6c4a43; }
 #builder { margin-bottom: 1.5rem; }
+#server-update { margin-top: 1.5rem; }
+#update-status { margin: .75rem 0 0; }
 #build-status { margin: .75rem 0 0; }
 #build-source { overflow-wrap: anywhere; }
 #build-result { color: #b7e5a3; }
