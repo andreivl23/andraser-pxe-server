@@ -1,7 +1,12 @@
 const connectionForm = document.querySelector("#workflow-connection");
 const definitionForm = document.querySelector("#workflow-definition");
 const workflowStatus = document.querySelector("#workflow-status");
-const historyPanel = document.querySelector("#workflow-history");
+const workflowTabs = [...document.querySelectorAll(".workflow-tabs [role=tab]")];
+const runsTab = document.querySelector("#runs-tab");
+const testForm = document.querySelector("#workflow-test");
+const savedConnections = document.querySelector("#saved-connections");
+const savedWorkflows = document.querySelector("#saved-workflows");
+const assignedConnections = document.querySelector("#workflow-connections");
 const runList = document.querySelector("#workflow-runs");
 let settings = { connections: {}, workflows: {} };
 
@@ -29,17 +34,95 @@ function workflowMessage(message) {
   workflowStatus.textContent = message;
 }
 
-function optionsFor(element, values, selected = []) {
-  element.replaceChildren(...values.map((value) => new Option(value, value, false, selected.includes(value))));
+function activateWorkflowTab(active) {
+  for (const tab of workflowTabs) {
+    const selected = tab === active;
+    tab.setAttribute("aria-selected", selected);
+    tab.tabIndex = selected ? 0 : -1;
+    document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
+  }
+}
+
+for (const tab of workflowTabs) {
+  tab.addEventListener("click", () => {
+    activateWorkflowTab(tab);
+    if (tab === runsTab) loadRuns().catch(reportWorkflowError);
+  });
+  tab.addEventListener("keydown", (event) => {
+    const index = workflowTabs.indexOf(tab);
+    const last = workflowTabs.length - 1;
+    const target = {
+      ArrowLeft: index === 0 ? last : index - 1,
+      ArrowRight: index === last ? 0 : index + 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    workflowTabs[target].focus();
+    workflowTabs[target].click();
+  });
+}
+
+function updateLibrarySelection(list, name) {
+  for (const button of list.querySelectorAll("button")) {
+    button.setAttribute("aria-pressed", button.dataset.name === name);
+  }
+}
+
+function renderLibrary(list, entries, selected, emptyMessage, open, describe) {
+  list.replaceChildren();
+  for (const [name, entry] of Object.entries(entries)) {
+    const item = document.createElement("li");
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.name = name;
+    const title = document.createElement("strong");
+    title.textContent = name;
+    const detail = document.createElement("small");
+    detail.textContent = describe(entry);
+    button.append(title, detail);
+    button.addEventListener("click", () => open(name));
+    item.append(button);
+    list.append(item);
+  }
+  if (!list.children.length) {
+    const item = document.createElement("li");
+    item.textContent = emptyMessage;
+    list.append(item);
+  }
+  updateLibrarySelection(list, selected);
+}
+
+function renderAssignments(selected) {
+  assignedConnections.replaceChildren();
+  for (const name of Object.keys(settings.connections)) {
+    const label = document.createElement("label");
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.name = "connections";
+    checkbox.value = name;
+    checkbox.checked = selected.includes(name);
+    label.append(checkbox, name);
+    assignedConnections.append(label);
+  }
+  if (!assignedConnections.children.length) {
+    assignedConnections.textContent = "Add a connection to assign it here.";
+  }
+}
+
+function editingName(form) {
+  return form.elements.name.readOnly ? form.elements.name.value : "";
 }
 
 async function loadWorkflowSettings() {
   settings = await workflowRequest("");
-  const names = Object.keys(settings.connections);
-  const selected = new FormData(definitionForm).getAll("connections");
-  optionsFor(document.querySelector("#connection-names"), names);
-  optionsFor(document.querySelector("#workflow-connections"), names, selected);
-  optionsFor(document.querySelector("#workflow-names"), Object.keys(settings.workflows));
+  renderLibrary(savedConnections, settings.connections, editingName(connectionForm),
+    "No saved connections.", fillConnection, (entry) =>
+      Array.from(connectionForm.elements.kind.options).find((option) => option.value === entry.kind)?.text || entry.kind);
+  renderLibrary(savedWorkflows, settings.workflows, editingName(definitionForm),
+    "No saved workflows.", fillWorkflow, (entry) => entry.event_type);
+  renderAssignments(new FormData(definitionForm).getAll("connections"));
 }
 
 function showConnectionFields() {
@@ -48,27 +131,51 @@ function showConnectionFields() {
   }
 }
 
-function fillConnection() {
-  const profile = settings.connections[connectionForm.elements.name.value];
-  if (!profile) return;
+function fillConnection(name) {
+  const profile = settings.connections[name];
+  connectionForm.elements.name.value = name;
+  connectionForm.elements.name.readOnly = true;
+  document.querySelector("#connection-editor-title").textContent = `Edit ${name}`;
+  updateLibrarySelection(savedConnections, name);
   for (const field of ["kind", "url", "secret", "model", "tools", "fields", "create_model_id", "create_status_id"]) {
     connectionForm.elements[field].value = profile[field] ?? "";
   }
   showConnectionFields();
 }
 
-function fillWorkflow() {
-  const workflow = settings.workflows[definitionForm.elements.name.value];
-  if (!workflow) return;
+function fillWorkflow(name) {
+  const workflow = settings.workflows[name];
+  definitionForm.reset();
+  definitionForm.elements.name.value = name;
+  definitionForm.elements.name.readOnly = true;
+  document.querySelector("#workflow-editor-title").textContent = `Edit ${name}`;
+  updateLibrarySelection(savedWorkflows, name);
+  testForm.reset();
+  testForm.hidden = false;
   definitionForm.elements.source.value = workflow.source;
   definitionForm.elements.event_type.value = workflow.event_type;
   definitionForm.elements.trigger.value = workflow.automatic ? "automatic" : workflow.client_enabled ? "client" : "manual";
-  optionsFor(document.querySelector("#workflow-connections"), Object.keys(settings.connections), workflow.connections);
+  renderAssignments(workflow.connections);
 }
 
 connectionForm.elements.kind.addEventListener("change", showConnectionFields);
-connectionForm.elements.name.addEventListener("change", fillConnection);
-definitionForm.elements.name.addEventListener("change", fillWorkflow);
+document.querySelector("#new-connection").addEventListener("click", () => {
+  connectionForm.reset();
+  connectionForm.elements.name.readOnly = false;
+  document.querySelector("#connection-editor-title").textContent = "New connection";
+  updateLibrarySelection(savedConnections, "");
+  showConnectionFields();
+  connectionForm.elements.name.focus();
+});
+document.querySelector("#new-workflow").addEventListener("click", () => {
+  definitionForm.reset();
+  definitionForm.elements.name.readOnly = false;
+  document.querySelector("#workflow-editor-title").textContent = "New workflow";
+  updateLibrarySelection(savedWorkflows, "");
+  renderAssignments([]);
+  testForm.hidden = true;
+  definitionForm.elements.name.focus();
+});
 document.querySelector("#workflow-file").addEventListener("change", async (event) => {
   const file = event.target.files[0];
   if (!file) return;
@@ -90,8 +197,12 @@ connectionForm.addEventListener("submit", async (event) => {
   for (const field of ["tools", "fields"]) data[field] = split(data[field]);
   for (const field of ["create_model_id", "create_status_id"]) data[field] = data[field] ? Number(data[field]) : null;
   try {
+    if (!editingName(connectionForm) && Object.hasOwn(settings.connections, data.name)) {
+      throw new Error("Select the saved connection to edit it, or use a different name.");
+    }
     await workflowRequest(`/connections/${encodeURIComponent(data.name)}`, data);
     await loadWorkflowSettings();
+    fillConnection(data.name);
     workflowMessage("Connection saved.");
   } catch (error) {
     reportWorkflowError(error);
@@ -101,8 +212,12 @@ connectionForm.addEventListener("submit", async (event) => {
 definitionForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const data = new FormData(definitionForm);
+  const name = data.get("name");
   try {
-    await workflowRequest(`/definitions/${encodeURIComponent(data.get("name"))}`, {
+    if (!editingName(definitionForm) && Object.hasOwn(settings.workflows, name)) {
+      throw new Error("Select the saved workflow to edit it, or use a different name.");
+    }
+    await workflowRequest(`/definitions/${encodeURIComponent(name)}`, {
       source: data.get("source"),
       event_type: data.get("event_type"),
       connections: data.getAll("connections"),
@@ -110,20 +225,22 @@ definitionForm.addEventListener("submit", async (event) => {
       automatic: data.get("trigger") === "automatic",
     });
     await loadWorkflowSettings();
+    fillWorkflow(name);
     workflowMessage("Workflow saved.");
   } catch (error) {
     reportWorkflowError(error);
   }
 });
 
-document.querySelector("#workflow-test").addEventListener("submit", async (event) => {
+testForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const name = definitionForm.elements.name.value;
   try {
     await workflowRequest(`/definitions/${encodeURIComponent(name)}/test`, {
       event_id: new FormData(event.currentTarget).get("event_id"),
     });
-    historyPanel.open = true;
+    activateWorkflowTab(runsTab);
+    runsTab.focus();
     await loadRuns();
     workflowMessage("Dry run queued.");
   } catch (error) {
@@ -145,6 +262,7 @@ function renderRun(run) {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = decision === "apply" ? "Apply proposed change" : "Skip";
+      if (decision === "skip") button.classList.add("workflow-secondary");
       button.addEventListener("click", async () => {
         button.disabled = true;
         try {
@@ -172,7 +290,4 @@ async function loadRuns() {
 }
 
 document.querySelector("#refresh-workflows").addEventListener("click", () => loadRuns().catch(reportWorkflowError));
-historyPanel.addEventListener("toggle", () => {
-  if (historyPanel.open) loadRuns().catch(reportWorkflowError);
-});
 loadWorkflowSettings().catch(reportWorkflowError);

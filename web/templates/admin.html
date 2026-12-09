@@ -87,77 +87,96 @@
       </form>
       <p id="script-status" role="status"></p>
     </section>
-    <section aria-labelledby="workflow-title">
+    <section id="workflows" aria-labelledby="workflow-title">
       <h2 id="workflow-title">Workflows</h2>
-      <details>
-        <summary>Connections</summary>
-        <form id="workflow-connection">
-          <label for="connection-name">Connection name</label>
-          <input id="connection-name" name="name" list="connection-names" required pattern="[a-z][a-z0-9_\-]{0,63}">
-          <datalist id="connection-names"></datalist>
-          <label for="connection-kind">Type</label>
-          <select id="connection-kind" name="kind">
-            <option value="llm">OpenAI-compatible LLM</option>
-            <option value="mcp">MCP over HTTP</option>
-            <option value="http">JSON HTTP endpoint</option>
-            <option value="snipe">Snipe-IT</option>
-          </select>
-          <label for="connection-url">API URL</label>
-          <input type="url" id="connection-url" name="url" required>
-          <label for="connection-secret">Token variable in .workflow-secrets.env (optional)</label>
-          <input id="connection-secret" name="secret" placeholder="WORKFLOW_SECRET_INVENTORY">
-          <div data-connection-kind="llm">
-            <label for="connection-model">Model ID</label>
-            <input id="connection-model" name="model">
-          </div>
-          <div data-connection-kind="mcp" hidden>
-            <label for="connection-tools">Allowed read tools (comma-separated)</label>
-            <input id="connection-tools" name="tools">
-          </div>
-          <div data-connection-kind="snipe" hidden>
-            <label for="connection-fields">Writable custom field API keys (comma-separated)</label>
-            <input id="connection-fields" name="fields">
-            <label for="connection-create-model">Model ID for new assets (optional)</label>
-            <input id="connection-create-model" name="create_model_id" type="number" min="1">
-            <label for="connection-create-status">Status ID for new assets (optional)</label>
-            <input id="connection-create-status" name="create_status_id" type="number" min="1">
-          </div>
-          <button type="submit">Save connection</button>
-        </form>
-      </details>
-      <details>
-        <summary>Workflow scripts</summary>
-        <form id="workflow-definition">
-          <label for="workflow-name">Workflow name</label>
-          <input id="workflow-name" name="name" list="workflow-names" required pattern="[a-z][a-z0-9_\-]{0,63}">
-          <datalist id="workflow-names"></datalist>
-          <label for="workflow-file">Load a Python script</label>
-          <input id="workflow-file" type="file" accept=".py,text/x-python">
-          <label for="workflow-source">Script source</label>
-          <textarea id="workflow-source" name="source" rows="8" spellcheck="false" required></textarea>
-          <label for="workflow-event">Collector event type</label>
-          <input id="workflow-event" name="event_type" value="system.info" required>
-          <label for="workflow-connections">Assigned connections</label>
-          <select id="workflow-connections" name="connections" multiple></select>
-          <label for="workflow-trigger">Start workflow</label>
-          <select id="workflow-trigger" name="trigger">
-            <option value="manual">Dry runs only</option>
-            <option value="client">On request from a PXE client</option>
-            <option value="automatic">On new matching collector events</option>
-          </select>
-          <button type="submit">Save workflow</button>
-        </form>
-        <form id="workflow-test">
-          <label for="workflow-test-event">Saved event UUID</label>
-          <input id="workflow-test-event" name="event_id" required>
-          <button type="submit">Dry run selected workflow</button>
-        </form>
-      </details>
-      <details id="workflow-history">
-        <summary>Recent workflow runs</summary>
-        <button id="refresh-workflows" type="button">Refresh runs</button>
+      <div class="workflow-tabs" role="tablist" aria-label="Workflows">
+        <button type="button" id="connections-tab" role="tab" aria-selected="true" aria-controls="connections-panel">Connections</button>
+        <button type="button" id="scripts-tab" role="tab" aria-selected="false" aria-controls="scripts-panel" tabindex="-1">Workflow scripts</button>
+        <button type="button" id="runs-tab" role="tab" aria-selected="false" aria-controls="workflow-history" tabindex="-1">Recent runs</button>
+      </div>
+      <div id="connections-panel" role="tabpanel" aria-labelledby="connections-tab" class="workflow-panel workflow-layout">
+        <div class="workflow-library">
+          <h3>Saved connections</h3>
+          <ul id="saved-connections" class="workflow-library-list"></ul>
+          <button type="button" id="new-connection" class="workflow-secondary">New connection</button>
+        </div>
+        <div class="workflow-editor">
+          <h3 id="connection-editor-title">New connection</h3>
+          <form id="workflow-connection" aria-labelledby="connection-editor-title">
+            <label for="connection-name">Connection name</label>
+            <input id="connection-name" name="name" required maxlength="64" pattern="[a-z][a-z0-9_\-]{0,63}">
+            <label for="connection-kind">Type</label>
+            <select id="connection-kind" name="kind">
+              <option value="llm">OpenAI-compatible LLM</option>
+              <option value="mcp">MCP over HTTP</option>
+              <option value="http">JSON HTTP endpoint</option>
+              <option value="snipe">Snipe-IT</option>
+            </select>
+            <label for="connection-url">API URL</label>
+            <input type="url" id="connection-url" name="url" required>
+            <label for="connection-secret">Token variable in .workflow-secrets.env (optional)</label>
+            <input id="connection-secret" name="secret" placeholder="WORKFLOW_SECRET_INVENTORY">
+            <div data-connection-kind="llm">
+              <label for="connection-model">Model ID</label>
+              <input id="connection-model" name="model">
+            </div>
+            <div data-connection-kind="mcp" hidden>
+              <label for="connection-tools">Allowed read tools (comma-separated)</label>
+              <input id="connection-tools" name="tools">
+            </div>
+            <div data-connection-kind="snipe" hidden>
+              <label for="connection-fields">Writable custom field API keys (comma-separated)</label>
+              <input id="connection-fields" name="fields">
+              <label for="connection-create-model">Model ID for new assets (optional)</label>
+              <input id="connection-create-model" name="create_model_id" type="number" min="1">
+              <label for="connection-create-status">Status ID for new assets (optional)</label>
+              <input id="connection-create-status" name="create_status_id" type="number" min="1">
+            </div>
+            <button type="submit">Save connection</button>
+          </form>
+        </div>
+      </div>
+      <div id="scripts-panel" role="tabpanel" aria-labelledby="scripts-tab" class="workflow-panel workflow-layout" hidden>
+        <div class="workflow-library">
+          <h3>Saved workflows</h3>
+          <ul id="saved-workflows" class="workflow-library-list"></ul>
+          <button type="button" id="new-workflow" class="workflow-secondary">New workflow</button>
+        </div>
+        <div class="workflow-editor">
+          <h3 id="workflow-editor-title">New workflow</h3>
+          <form id="workflow-definition" aria-labelledby="workflow-editor-title">
+            <label for="workflow-name">Workflow name</label>
+            <input id="workflow-name" name="name" required maxlength="64" pattern="[a-z][a-z0-9_\-]{0,63}">
+            <label for="workflow-file">Load a Python script</label>
+            <input id="workflow-file" type="file" accept=".py,text/x-python">
+            <label for="workflow-source">Script source</label>
+            <textarea id="workflow-source" name="source" rows="8" spellcheck="false" required></textarea>
+            <label for="workflow-event">Collector event type</label>
+            <input id="workflow-event" name="event_type" value="system.info" required>
+            <fieldset>
+              <legend>Assigned connections</legend>
+              <div id="workflow-connections"></div>
+            </fieldset>
+            <label for="workflow-trigger">Start workflow</label>
+            <select id="workflow-trigger" name="trigger">
+              <option value="manual">Dry runs only</option>
+              <option value="client">On request from a PXE client</option>
+              <option value="automatic">On new matching collector events</option>
+            </select>
+            <button type="submit">Save workflow</button>
+          </form>
+          <form id="workflow-test" hidden>
+            <h3>Dry run</h3>
+            <label for="workflow-test-event">Saved event UUID</label>
+            <input id="workflow-test-event" name="event_id" required>
+            <button type="submit">Queue dry run</button>
+          </form>
+        </div>
+      </div>
+      <div id="workflow-history" role="tabpanel" aria-labelledby="runs-tab" class="workflow-panel" hidden>
+        <button id="refresh-workflows" type="button" class="workflow-secondary">Refresh runs</button>
         <ul id="workflow-runs"></ul>
-      </details>
+      </div>
       <p id="workflow-status" role="status"></p>
     </section>
     <section id="server-update" aria-labelledby="server-update-title">

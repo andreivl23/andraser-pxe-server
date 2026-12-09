@@ -234,8 +234,7 @@ and name it `inventory-check`. Replace the example `FIELD_MAP` values
 with the actual Snipe-IT field API keys and add those keys to the connection.
 Assign both profiles, set the event type to `system.info`, and save it.
 Start in **Dry runs only** mode. Paste the UUID of an existing
-`system.info` event from the collector query and select **Dry run selected
-workflow**. View the outcome in **Recent workflow runs**. Creation proposals
+`system.info` event from the collector query and select **Queue dry run**. View the outcome in the **Recent runs** tab. Creation proposals
 are enabled by setting a model ID and status ID on the Snipe-IT connection.
 Use those IDs only for a workflow whose input belongs to that model.
 
