@@ -4,10 +4,12 @@ from pathlib import Path
 
 from flask import Flask, Response, abort, render_template, request, send_file
 
+from .collector import collector
 from .custom_scripts import load_scripts, script_archive
 from .releases import ARTIFACTS, release_path, ready_release, selected_release
 
 app = Flask(__name__)
+app.register_blueprint(collector)
 app.jinja_env.keep_trailing_newline = True
 ADDRESS = IPv4Address(os.environ["PXE_ADDRESS"])
 BASE_URL = f"http://{ADDRESS}:8080"

@@ -30,4 +30,5 @@ WORKDIR /opt/andraser-pxe
 COPY scripts/import-iso.sh scripts/
 COPY web/ web/
 RUN chmod 0755 /usr/local/bin/start-http /usr/local/bin/start-dhcp \
-    && install -d -o 65534 -g 65534 /var/lib/andraser
+    && install -d -o 65534 -g 65534 /var/lib/andraser \
+    && install -d -m 0700 -o 65534 -g 65534 /var/lib/andraser-collector

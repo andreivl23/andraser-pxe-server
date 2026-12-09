@@ -19,6 +19,7 @@ services:
     volumes:
       - ./images:/srv/andraser/legacy:ro
       - releases:/var/lib/andraser:ro
+      - collector-data:/var/lib/andraser-collector
     healthcheck:
       test: ["CMD-SHELL", "busybox wget -qO /dev/null http://$$PXE_ADDRESS:8080/health"]
       interval: 5s
@@ -94,3 +95,4 @@ services:
 volumes:
   dhcp-leases:
   releases:
+  collector-data:

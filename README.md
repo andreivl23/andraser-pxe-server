@@ -85,6 +85,127 @@ Scripts are stored in the same `releases` Docker volume as browser imports
 and remain available when you activate a different image or rebuild the
 server. A client that's already running keeps its boot-time copies.
 
+## Collect data from client scripts
+
+The PXE HTTP service accepts `POST /api/v1/events` on port 8080. Rebuild the
+server with `docker compose up -d --build` to enable it. Clients can submit
+events as soon as the HTTP service is running. The endpoint accepts unauthenticated
+writes over plain HTTP, so keep port 8080 on the trusted, isolated PXE LAN.
+Device IDs are supplied by clients.
+
+Send an `application/json` body up to 128 KiB with these fields.
+
+| Field | Value |
+| --- | --- |
+| `event_id` | Generate a UUID for each new report or sample. Reuse it if you retry the same event. |
+| `type` | Name such as `battery.sample` or `system.info`. Use up to 64 lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit. |
+| `device_id` | Stable ID such as an asset tag or unique hardware serial, up to 128 characters. |
+| `run_id` | Optional ID shared by all events in one test run, up to 128 characters. |
+| `data` | JSON object with the fields your script collects. |
+
+A successful write returns HTTP `201` with `id` and `event_id`. Retrying the
+same event returns `200` with the same IDs. Using that UUID with different content
+returns `409`. Storage failures return `503`.
+
+For an HTTP 405 on upload, check the running service from the client. Replace
+the example address with `PXE_ADDRESS`.
+
+```sh
+curl -i -X OPTIONS http://192.168.77.1:8080/api/v1/events
+```
+
+The `Allow` header should include `POST`. An older PXE image can return
+`200` to this probe with only `GET`, `HEAD`, and `OPTIONS` because its
+artifact route matches the same path. Verify that the client targets port 8080
+and rebuild the HTTP service on the PXE host with
+`docker compose up -d --build http`. Repeat the probe before retrying the upload.
+
+### Send events from an andRaser custom script
+
+Start the script with this setup. It takes the collector address from the
+PXE boot command line, or from `PXE_COLLECTOR_SERVER` if you set it to
+`http://PXE_ADDRESS:8080`. The examples use `jq` and either `wget` or
+`busybox wget`. Set `device_id` to your asset tag if the firmware serial is
+missing or shared across devices.
+
+```sh
+#!/bin/sh
+set -eu
+
+server=${PXE_COLLECTOR_SERVER:-$(awk '{
+    for (i=1; i<=NF; i++) if ($i ~ /^fetch=http:\/\//) {
+        split($i, url, "/"); print "http://" url[3]; exit
+    }
+}' /proc/cmdline)}
+: "${server:?Set PXE_COLLECTOR_SERVER to http://PXE_ADDRESS:8080 when running outside PXE}"
+device_id=$(cat /sys/class/dmi/id/product_serial)
+
+send_event() {
+    set -- -qO- --header='Content-Type: application/json' \
+        --post-data="$1" "$server/api/v1/events"
+    if command -v wget >/dev/null 2>&1; then
+        timeout 4 wget --tries=1 "$@"
+    else
+        timeout 4 busybox wget "$@"
+    fi
+}
+```
+
+Append this to your battery test script to sample `BAT0` about every ten
+seconds until the script stops or the client powers off. Adjust the battery
+path for your hardware. Each successful POST saves the sample immediately,
+so earlier samples remain available even if the client loses power.
+
+```sh
+run_id=$(cat /proc/sys/kernel/random/uuid)
+battery=/sys/class/power_supply/BAT0
+
+while [ -r "$battery/capacity" ] && [ -r "$battery/status" ]; do
+    event=$(jq -cn --arg event_id "$(cat /proc/sys/kernel/random/uuid)" \
+        --arg device_id "$device_id" --arg run_id "$run_id" \
+        --argjson capacity "$(cat "$battery/capacity")" --arg status "$(cat "$battery/status")" \
+        '{event_id:$event_id, type:"battery.sample", device_id:$device_id,
+          run_id:$run_id, data:{capacity_percent:$capacity, status:$status}}')
+    sleep 10 &
+    timer=$!
+    send_event "$event" || echo "Could not save battery sample" >&2
+    wait "$timer"
+done
+```
+
+For a one-time system report, append this instead. Add any additional fields
+your system-info script already collects to `data`.
+
+```sh
+event=$(jq -cn --arg event_id "$(cat /proc/sys/kernel/random/uuid)" \
+    --arg device_id "$device_id" --arg model "$(cat /sys/class/dmi/id/product_name)" \
+    --arg kernel "$(uname -r)" \
+    '{event_id:$event_id, type:"system.info", device_id:$device_id,
+      data:{model:$model, kernel:$kernel}}')
+send_event "$event"
+```
+
+### Read collected events on the server
+
+After the first successful upload, view the latest records on the PXE host.
+
+```sh
+docker compose exec -T http python3 - <<'PY'
+import sqlite3
+
+with sqlite3.connect("file:/var/lib/andraser-collector/events.sqlite3?mode=ro", uri=True) as db:
+    for row in db.execute(
+        "SELECT id, received_at, type, device_id, run_id, data FROM events ORDER BY id DESC LIMIT 10"
+    ):
+        print(*row, sep="\t")
+PY
+```
+
+The `collector-data` Docker volume persists across normal rebuilds and restarts.
+It grows as clients submit events. A future worker can read the stored JSON
+in ID order and use `type` and `run_id` to group related events. The collector
+only stores records, so the worker can choose its own integrations.
+
 ## Update the PXE server from the browser
 
 On a systemd Docker host, install the host updater once from the root-owned
