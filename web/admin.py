@@ -13,8 +13,10 @@ from .releases import (
     DIGEST, LEGACY, NAME, RELEASES, activate, ready_release, recent_activation,
     selected_release, selection_lock,
 )
+from .workflow_routes import admin as workflow_admin
 
 app = Flask(__name__)
+app.register_blueprint(workflow_admin)
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024**3
 PASSWORD = os.environ.get("PXE_ADMIN_PASSWORD", "")
 if len(PASSWORD) < 24:

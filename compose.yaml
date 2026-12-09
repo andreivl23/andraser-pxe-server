@@ -16,10 +16,12 @@ services:
     environment:
       PXE_ADDRESS: "${PXE_ADDRESS:?Set the PXE LAN IPv4 address in .env}"
       PXE_IMAGE: "${PXE_IMAGE:-}"
+      WORKFLOW_OPERATOR_TOKEN: "${WORKFLOW_OPERATOR_TOKEN:-}"
     volumes:
       - ./images:/srv/andraser/legacy:ro
       - releases:/var/lib/andraser:ro
       - collector-data:/var/lib/andraser-collector
+      - workflows-data:/var/lib/andraser-workflows
     healthcheck:
       test: ["CMD-SHELL", "busybox wget -qO /dev/null http://$$PXE_ADDRESS:8080/health"]
       interval: 5s
@@ -59,6 +61,8 @@ services:
     volumes:
       - ./images:/srv/andraser/legacy:ro
       - releases:/var/lib/andraser
+      - collector-data:/var/lib/andraser-collector:ro
+      - workflows-data:/var/lib/andraser-workflows
       - ./.pxe-update:/run/andraser-pxe-update
     tmpfs:
       - /tmp:uid=65534,gid=65534,mode=0700
@@ -89,6 +93,41 @@ services:
       - collector-data:/var/lib/andraser-collector:ro
       - worker-data:/var/lib/andraser-worker
 
+  workflows:
+    <<: *pxe-image
+    profiles: [workflows]
+    command: ["python3", "-m", "web.workflow_worker"]
+    init: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    read_only: true
+    env_file:
+      - path: .workflow-secrets.env
+        required: false
+        format: raw
+    depends_on:
+      workflow-runner:
+        condition: service_started
+    volumes:
+      - workflows-data:/var/lib/andraser-workflows
+      - workflows-ipc:/run/andraser-workflows
+      - collector-data:/var/lib/andraser-collector:ro
+
+  workflow-runner:
+    <<: *pxe-image
+    profiles: [workflows]
+    command: ["python3", "-m", "web.workflow_runner"]
+    init: true
+    network_mode: none
+    user: "65534:65534"
+    cap_drop: [ALL]
+    read_only: true
+    mem_limit: 384m
+    pids_limit: 32
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - workflows-ipc:/run/andraser-workflows
+
   builder:
     profiles: [builder]
     image: andraser-pxe-builder:local
@@ -114,3 +153,5 @@ volumes:
   releases:
   collector-data:
   worker-data:
+  workflows-data:
+  workflows-ipc:

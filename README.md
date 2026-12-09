@@ -195,7 +195,7 @@ import sqlite3
 
 with sqlite3.connect("file:/var/lib/andraser-collector/events.sqlite3?mode=ro", uri=True) as db:
     for row in db.execute(
-        "SELECT id, received_at, type, device_id, run_id, data FROM events ORDER BY id DESC LIMIT 10"
+        "SELECT id, event_id, received_at, type, device_id, run_id, data FROM events ORDER BY id DESC LIMIT 10"
     ):
         print(*row, sep="\t")
 PY
@@ -206,9 +206,106 @@ It grows as clients submit events. A future worker can read the stored JSON
 in ID order and use `type` and `run_id` to group related events. The collector
 only stores records, so the worker can choose its own integrations.
 
-## Check collected devices against Snipe-IT
+## Run uploaded workflows
 
-The optional inventory worker reads saved `system.info` events, looks up the
+Enable the admin UI and workflow services on the PXE host.
+
+```sh
+docker compose --profile admin --profile workflows up -d --build
+```
+
+Open **Workflows → Connections** in the admin UI. For the inventory example,
+save these two profiles.
+
+| Name | Type | Settings |
+| --- | --- | --- |
+| `local-qwen` | OpenAI-compatible LLM | URL `http://192.168.88.3:8080/v1`, model ID `Qwen4-35B-A3B` |
+| `inventory` | Snipe-IT | URL ending in `/api/v1`, the allowed custom field API keys, and the token variable `WORKFLOW_SECRET_INVENTORY` |
+
+Store the token in `.workflow-secrets.env` next to `compose.yaml`, using
+`WORKFLOW_SECRET_INVENTORY=your-token` on a line of its own. Restrict the
+file with `chmod 600 .workflow-secrets.env` and recreate the `workflows`
+service after editing the file. The Compose worker loads the file as raw
+values. Use a Snipe-IT token with asset-view permission for checks, and grant
+asset-update or asset-create permission if you enable those operations.
+
+Under **Workflow scripts**, load [the inventory workflow](examples/snipe-inventory.py)
+and name it `inventory-check`. Replace the example `FIELD_MAP` values
+with the actual Snipe-IT field API keys and add those keys to the connection.
+Assign both profiles, set the event type to `system.info`, and save it.
+Start in **Dry runs only** mode. Paste the UUID of an existing
+`system.info` event from the collector query and select **Dry run selected
+workflow**. View the outcome in **Recent workflow runs**. Creation proposals
+are enabled by setting a model ID and status ID on the Snipe-IT connection.
+Use those IDs only for a workflow whose input belongs to that model.
+
+### Start and observe a workflow from a client
+
+Switch the workflow to **On request from a PXE client** and save it. After your
+system-info script uploads the report, pass its collector `event_id` to
+[the client helper](examples/run-workflow.sh). It requires Bash, `jq`, and
+either `curl` or `wget` with POST support.
+
+```sh
+bash run-workflow.sh inventory-check "$event_id"
+```
+
+The helper also accepts a path to a complete collector event JSON file and
+uploads it first. It discovers the server from the PXE boot command line, or
+uses `PXE_COLLECTOR_SERVER` if set. It shows the result or the proposed
+inventory changes. Operators can skip a proposal from the client. To apply
+from the client, set a dedicated random `WORKFLOW_OPERATOR_TOKEN` of at
+least 24 characters in the server's `.env` and recreate the HTTP service.
+The helper prompts for this token. Keep it out of PXE scripts. An admin can
+also apply or skip from the browser while the client waits. The PXE HTTP
+listener uses plain HTTP, so only send an operator token over the isolated
+trusted PXE LAN or through a TLS endpoint.
+
+The client API uses these requests. Each sends `Authorization: Bearer TOKEN`,
+where `TOKEN` is a client-generated 64-character lowercase hex secret reused
+for that run. Share event UUIDs only with the intended clients.
+
+| Request | Purpose |
+| --- | --- |
+| `POST /api/v1/workflows/<name>/runs` | Submit `{"event_id":"…"}` and receive the run ID. Repeating the request with the same token returns the existing run. |
+| `GET /api/v1/workflows/runs/<id>` | Poll the state and read the output or proposal. |
+| `POST /api/v1/workflows/runs/<id>/response` | Submit `{"decision":"skip"}` or `{"decision":"apply"}`. Client apply also requires the `X-Workflow-Operator` header. |
+
+A proposal expires after 15 minutes. Before applying, the worker rechecks
+asset identity and the proposed fields, or checks serial and tag for a new
+asset. A stale proposal stops without a write. If a Snipe-IT call is
+interrupted during a write, check the inventory before submitting a fresh
+report. The worker does not replay a write with an unknown outcome.
+
+For an unattended workflow, choose **On new matching collector events**.
+It starts with events collected after enabling that trigger. Its runs appear
+in the admin UI, where an operator can act on any pending proposal.
+
+### Write a workflow script
+
+Upload a trusted Python script implementing `plan(event, connections)`.
+`event` has the collector's metadata and parsed `data`. Return a
+`{"summary": "..."}` dictionary with an optional `proposal` as shown in
+the inventory example. Script execution is bounded and takes place in a
+network-disabled container. The broker supplies only the assigned connections.
+
+| Connection | Call from the script |
+| --- | --- |
+| OpenAI-compatible LLM | `connections.call(name, "chat", messages=[...])` |
+| Streamable HTTP MCP | `connections.call(name, "allowed_tool", key=value)` |
+| JSON HTTP | `connections.call(name, "get", key=value)` to send query parameters to the configured endpoint |
+| Snipe-IT | `connections.call(name, "lookup", serial=serial)` |
+
+The planner can use the LLM's response to decide which allowed reads to make.
+Configure MCP tools and HTTP endpoints for read access during planning,
+including during dry runs. Inventory writes use the structured Snipe-IT
+proposal and the same approval path in the client and GUI. The
+`workflows-data` volume stores connection profiles, workflow definitions, and
+run history. Keep it paired with the collector data when restoring backups.
+
+## Check collected devices with the fixed inventory worker
+
+The optional `worker` profile provides a predefined inventory check. It reads saved `system.info` events, looks up the
 hardware serial in Snipe-IT, and asks an OpenAI-compatible model for a review of
 the reported hardware. The Snipe-IT operation is a read-only lookup. The worker
 records the match status and the model's review locally. It accepts both the

@@ -1,4 +1,5 @@
 /.env
+/.workflow-secrets.env
 /.pxe-update/
 /images/
 __pycache__/

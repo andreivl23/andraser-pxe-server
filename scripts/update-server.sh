@@ -99,6 +99,9 @@ apply_update() {
     if grep -qx worker <<<"$running"; then
         services+=(worker)
     fi
+    if grep -qx workflows <<<"$running"; then
+        services+=(workflows workflow-runner)
+    fi
     "${old_compose[@]}" exec -T admin python3 -c \
         'from web import builds; job = builds.status(); raise SystemExit(bool(job and job["state"] in builds.PENDING))'
 

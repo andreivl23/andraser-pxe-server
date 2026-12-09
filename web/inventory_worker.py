@@ -65,12 +65,12 @@ class JsonAPI:
             self.headers["Authorization"] = f"Bearer {token}"
         self.opener = build_opener(NoRedirect())
 
-    def request(self, path, body=None):
+    def request(self, path, body=None, method=None):
         data = json.dumps(body).encode() if body is not None else None
         headers = self.headers.copy()
         if data is not None:
             headers["Content-Type"] = "application/json"
-        request = Request(self.base_url + path, data=data, headers=headers)
+        request = Request(self.base_url + path, data=data, headers=headers, method=method)
         with self.opener.open(request, timeout=self.timeout) as response:
             limit = 2 * 1024 * 1024
             content = response.read(limit + 1)
