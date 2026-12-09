@@ -108,6 +108,97 @@ for (const button of document.querySelectorAll(".delete")) {
   });
 }
 
+const scriptForm = document.querySelector("#script-editor");
+const savedScript = document.querySelector("#saved-script");
+const scriptFile = document.querySelector("#script-file");
+const scriptName = document.querySelector("#script-name");
+const scriptContent = document.querySelector("#script-content");
+const deleteScript = document.querySelector("#delete-script");
+const scriptStatus = document.querySelector("#script-status");
+const maxScriptBytes = Number(scriptForm.dataset.maxBytes);
+let editingScript = "";
+
+function showScriptStatus(message, error = false) {
+  scriptStatus.textContent = message;
+  scriptStatus.classList.toggle("error", error);
+}
+
+function showScript(name, content = "") {
+  editingScript = name;
+  savedScript.value = name;
+  scriptName.value = name;
+  scriptName.readOnly = Boolean(name);
+  scriptContent.value = content;
+  deleteScript.hidden = !name;
+}
+
+async function scriptRequest(url, options) {
+  const response = await fetch(url, options);
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error);
+  return result;
+}
+
+async function editScript(action) {
+  const controls = [...scriptForm.elements];
+  controls.forEach((element) => { element.disabled = true; });
+  showScriptStatus("");
+  try {
+    await action();
+  } catch (error) {
+    savedScript.value = editingScript;
+    showScriptStatus(error.message, true);
+  } finally {
+    controls.forEach((element) => { element.disabled = false; });
+  }
+}
+
+savedScript.addEventListener("change", () => editScript(async () => {
+  const name = savedScript.value;
+  const { content } = name ? await scriptRequest(`/api/scripts/${encodeURIComponent(name)}`) : {};
+  showScript(name, content);
+}));
+
+scriptFile.addEventListener("change", () => editScript(async () => {
+  const [file] = scriptFile.files;
+  scriptFile.value = "";
+  if (!file) return;
+  if (file.size > maxScriptBytes) throw new Error("The script exceeds the 128 KiB limit.");
+  try {
+    scriptContent.value = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+  } catch {
+    throw new Error("Could not read the file as UTF-8 text.");
+  }
+  if (!editingScript) scriptName.value = file.name;
+}));
+
+scriptForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  editScript(async () => {
+    const { name, content } = await scriptRequest("/api/scripts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-PXE-Action": "1" },
+      body: JSON.stringify({ name: scriptName.value, content: scriptContent.value, create: !editingScript }),
+    });
+    if (!editingScript) savedScript.add(new Option(name, name));
+    showScript(name, content);
+    showScriptStatus("Script saved for new PXE boots.");
+  });
+});
+
+deleteScript.addEventListener("click", () => {
+  if (!confirm(`Delete ${editingScript} from the PXE server?`)) return;
+  editScript(async () => {
+    await scriptRequest(`/api/scripts/${encodeURIComponent(editingScript)}/delete`, {
+      method: "POST",
+      headers: { "X-PXE-Action": "1" },
+    });
+    savedScript.remove(savedScript.selectedIndex);
+    showScript("");
+    showScriptStatus("Script deleted from new PXE boots.");
+  });
+});
+
 const buildButton = document.querySelector("#build-image");
 const buildStatus = document.querySelector("#build-status");
 const buildSource = document.querySelector("#build-source");

@@ -2,8 +2,9 @@ import os
 from ipaddress import IPv4Address
 from pathlib import Path
 
-from flask import Flask, Response, abort, render_template, send_file
+from flask import Flask, Response, abort, render_template, request, send_file
 
+from .custom_scripts import load_scripts, script_archive
 from .releases import ARTIFACTS, release_path, ready_release, selected_release
 
 app = Flask(__name__)
@@ -33,7 +34,31 @@ def image_artifact(kind, release, artifact):
     directory = release_path(f"{kind}/{release}")
     if not directory or artifact not in ARTIFACTS or not (directory / artifact).is_file():
         abort(404)
-    return send_file(directory / artifact, mimetype="application/octet-stream", conditional=True)
+    path = directory / artifact
+    if artifact == "initrd.img" and request.args.get("scripts") == "1":
+        scripts = load_scripts()
+        if scripts:
+            return initrd_with_scripts(path, script_archive(scripts))
+    return send_file(path, mimetype="application/octet-stream", conditional=True)
+
+
+def initrd_with_scripts(path, archive):
+    # Keep one initrd for the Linux EFI stub. Linux unpacks the appended cpio itself.
+    initrd = path.open("rb")
+    size = os.fstat(initrd.fileno()).st_size
+    padding = b"\0" * (-size % 4)
+
+    def chunks():
+        yield from iter(lambda: initrd.read(1024 * 1024), b"")
+        yield padding
+        yield archive
+
+    response = Response(chunks(), mimetype="application/octet-stream", headers={
+        "Cache-Control": "no-store",
+        "Content-Length": str(size + len(padding) + len(archive)),
+    })
+    response.call_on_close(initrd.close)
+    return response
 
 
 @app.get("/debian-shimx64.efi")

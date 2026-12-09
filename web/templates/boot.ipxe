@@ -1,6 +1,6 @@
 #!ipxe
 kernel {{ base }}/vmlinuz initrd=initrd.img boot=live components hostname=andraser locales=en_US.UTF-8 keyboard-layouts=us intel_iommu=off quiet loglevel=3 systemd.show_status=false rd.systemd.show_status=false udev.log_level=3 ip=dhcp BOOTIF=01-${netX/mac:hexhyp} fetch={{ base }}/filesystem.squashfs
-initrd --name initrd.img {{ base }}/initrd.img
+initrd --name initrd.img {{ base }}/initrd.img?scripts=1
 iseq ${platform} efi || goto boot
 shim {{ server }}/debian-shimx64.efi || exit
 :boot

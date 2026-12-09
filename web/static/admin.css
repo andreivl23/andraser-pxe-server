@@ -26,7 +26,23 @@ progress { width: min(24rem, 100%); accent-color: #b7e5a3; }
 .active { color: #b7e5a3; font-weight: 650; }
 .delete { background: transparent; color: #ffbaaa; border: 1px solid #6c4a43; }
 #builder { margin-bottom: 1.5rem; }
-#server-update { margin-top: 1.5rem; }
+#custom-scripts, #server-update { margin-top: 1.5rem; }
+#script-editor :is(input[type=text], select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  border: 1px solid #53665a;
+  border-radius: .35rem;
+  padding: .5rem;
+  color: inherit;
+  background: #101914;
+  font: inherit;
+}
+#script-editor textarea { font-family: monospace; resize: vertical; }
+.script-actions { display: flex; flex-wrap: wrap; gap: .55rem; }
+.delete-script { background: transparent; color: #ffbaaa; border: 1px solid #6c4a43; }
+#script-status { margin: .75rem 0 0; overflow-wrap: anywhere; }
+#script-status:empty { display: none; }
+#script-status.error { color: #ffbaaa; }
 #update-status { margin: .75rem 0 0; }
 #build-status { margin: .75rem 0 0; }
 #build-source { overflow-wrap: anywhere; }

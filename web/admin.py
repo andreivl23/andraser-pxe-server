@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 from flask import Flask, abort, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
-from . import builds, updates
+from . import builds, custom_scripts, updates
 from .imports import InvalidImage, import_image, import_lock
 from .releases import (
     DIGEST, LEGACY, NAME, RELEASES, activate, ready_release, recent_activation,
@@ -70,7 +70,64 @@ def index():
         key = f"legacy/{path.name}"
         if ready_release(key):
             images.append({"key": key, "name": path.name, "digest": None})
-    return render_template("admin.html", images=images, active=active)
+    return render_template(
+        "admin.html", images=images, active=active,
+        script_names=sorted(custom_scripts.load_scripts()),
+        max_script_bytes=custom_scripts.MAX_SCRIPT_BYTES,
+    )
+
+
+@app.get("/api/scripts/<name>")
+def read_script(name):
+    scripts = custom_scripts.load_scripts()
+    if name not in scripts:
+        abort(404, "Script is unavailable.")
+    return jsonify(content=scripts[name])
+
+
+@app.post("/api/scripts")
+def save_script():
+    request.max_content_length = custom_scripts.MAX_SCRIPT_BYTES * 8
+    data = request.get_json()
+    if not isinstance(data, dict):
+        abort(400, "Provide a script name and content.")
+    name = data.get("name")
+    content = data.get("content")
+    create = data.get("create")
+    if not isinstance(name, str) or not custom_scripts.SCRIPT_NAME.fullmatch(name):
+        abort(400, "Use a .sh filename starting with a letter or digit and containing only letters, digits, dots, underscores or hyphens.")
+    if not isinstance(content, str) or not content.strip() or "\0" in content:
+        abort(400, "Enter a nonempty shell script as text.")
+    if not isinstance(create, bool):
+        abort(400, "Specify whether to add or update the script.")
+
+    content = content.replace("\r\n", "\n").replace("\r", "\n")
+    try:
+        size = len(content.encode("utf-8"))
+    except UnicodeEncodeError:
+        abort(400, "Scripts must be UTF-8 text.")
+    if size > custom_scripts.MAX_SCRIPT_BYTES:
+        abort(413, "The script exceeds the 128 KiB limit.")
+
+    with custom_scripts.edit_scripts() as scripts:
+        if create:
+            if name in scripts:
+                abort(409, "This script already exists. Select it to edit it.")
+            if len(scripts) >= custom_scripts.MAX_SCRIPTS:
+                abort(409, "The server already has 32 custom scripts.")
+        elif name not in scripts:
+            abort(404, "Script is unavailable.")
+        scripts[name] = content
+    return jsonify(name=name, content=content), 201 if create else 200
+
+
+@app.post("/api/scripts/<name>/delete")
+def delete_script(name):
+    with custom_scripts.edit_scripts() as scripts:
+        if name not in scripts:
+            abort(404, "Script is unavailable.")
+        del scripts[name]
+    return jsonify(deleted=name)
 
 
 @app.post("/api/activate")

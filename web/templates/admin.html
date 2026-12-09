@@ -62,6 +62,30 @@
       <p>Upload an ISO to make it available for activation.</p>
       {% endif %}
     </section>
+    <section id="custom-scripts" aria-labelledby="scripts-title">
+      <h2 id="scripts-title">Custom scripts</h2>
+      <p>Saved scripts appear under <strong>Advanced → Custom scripts</strong> on new PXE boots of andRaser.</p>
+      <form id="script-editor" data-max-bytes="{{ max_script_bytes }}">
+        <label for="saved-script">Choose a script</label>
+        <select id="saved-script">
+          <option value="">New script</option>
+          {% for name in script_names %}
+          <option value="{{ name }}">{{ name }}</option>
+          {% endfor %}
+        </select>
+        <label for="script-file">Load a .sh file <span>(optional)</span></label>
+        <input id="script-file" type="file" accept=".sh">
+        <label for="script-name">Filename</label>
+        <input id="script-name" type="text" placeholder="example.sh" required maxlength="123" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{0,119}\.sh">
+        <label for="script-content">Script contents</label>
+        <textarea id="script-content" rows="10" spellcheck="false" required></textarea>
+        <div class="script-actions">
+          <button type="submit">Save script</button>
+          <button id="delete-script" type="button" class="delete-script" hidden>Delete script</button>
+        </div>
+      </form>
+      <p id="script-status" role="status"></p>
+    </section>
     <section id="server-update" aria-labelledby="server-update-title">
       <h2 id="server-update-title">PXE server updates</h2>
       <button id="update-server" type="button" disabled>Update PXE server</button>

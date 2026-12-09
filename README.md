@@ -68,6 +68,23 @@ server. A 15-minute grace period after activation keeps previous boot URLs
 available for clients already downloading the image. Existing command-line
 imports stay in `images/` and are managed from the command line.
 
+## Manage custom scripts
+
+In the admin UI, open **Custom scripts**. Choose **New script**, enter a
+filename ending in `.sh`, and paste the script or load a local file. Select
+**Save script**. To update or delete a script, select it from the list.
+The server accepts up to 32 UTF-8 scripts, each up to 128 KiB.
+
+Saved scripts apply to all andRaser images booted through this PXE server.
+The next boot receives the current scripts. On the client, open
+**Advanced → Custom scripts** and select a script to run it. Scripts run
+with root privileges when selected. Keep credentials and other secrets
+out of scripts because PXE clients download them over plain HTTP.
+
+Scripts are stored in the same `releases` Docker volume as browser imports
+and remain available when you activate a different image or rebuild the
+server. A client that's already running keeps its boot-time copies.
+
 ## Update the PXE server from the browser
 
 On a systemd Docker host, install the host updater once from the root-owned
