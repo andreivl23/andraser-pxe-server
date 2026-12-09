@@ -72,6 +72,23 @@ services:
       timeout: 3s
       retries: 5
 
+  worker:
+    <<: *pxe-image
+    profiles: [worker]
+    command: ["python3", "-m", "web.inventory_worker"]
+    user: "65534:65534"
+    cap_drop: [ALL]
+    read_only: true
+    environment:
+      WORKER_LLM_API_URL: "${WORKER_LLM_API_URL:-}"
+      WORKER_LLM_MODEL: "${WORKER_LLM_MODEL:-}"
+      WORKER_LLM_TOKEN: "${WORKER_LLM_TOKEN:-}"
+      SNIPE_IT_API_URL: "${SNIPE_IT_API_URL:-}"
+      SNIPE_IT_TOKEN: "${SNIPE_IT_TOKEN:-}"
+    volumes:
+      - collector-data:/var/lib/andraser-collector:ro
+      - worker-data:/var/lib/andraser-worker
+
   builder:
     profiles: [builder]
     image: andraser-pxe-builder:local
@@ -96,3 +113,4 @@ volumes:
   dhcp-leases:
   releases:
   collector-data:
+  worker-data:

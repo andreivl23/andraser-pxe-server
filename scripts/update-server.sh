@@ -89,12 +89,15 @@ apply_update() {
     local admin_id project running
     admin_id=$(docker compose --profile admin ps -q admin)
     project=$(docker inspect "$admin_id" --format '{{index .Config.Labels "com.docker.compose.project"}}')
-    old_compose=(docker compose -p "$project" --profile admin --profile builder)
+    old_compose=(docker compose -p "$project" --profile '*')
     running=$("${old_compose[@]}" ps --status running --services)
     services=(http dhcp admin)
     if grep -qx builder <<<"$running"; then
         services+=(builder)
         builder_running=true
+    fi
+    if grep -qx worker <<<"$running"; then
+        services+=(worker)
     fi
     "${old_compose[@]}" exec -T admin python3 -c \
         'from web import builds; job = builds.status(); raise SystemExit(bool(job and job["state"] in builds.PENDING))'
@@ -102,9 +105,9 @@ apply_update() {
     stage=$(mktemp -d /var/tmp/andraser-pxe-update.XXXXXXXX)
     git worktree add --detach "$stage" "$revision"
     local candidate=(docker compose --project-directory "$stage" --env-file "$checkout/.env"
-        -p "$project" --profile admin --profile builder -f "$stage/compose.yaml")
+        -p "$project" --profile '*' -f "$stage/compose.yaml")
     local deployment=(docker compose --project-directory "$checkout" --env-file "$checkout/.env"
-        -p "$project" --profile admin --profile builder -f "$stage/compose.yaml")
+        -p "$project" --profile '*' -f "$stage/compose.yaml")
     "${deployment[@]}" config --quiet
     docker tag andraser-pxe:local andraser-pxe:updater-previous
     if "$builder_running"; then

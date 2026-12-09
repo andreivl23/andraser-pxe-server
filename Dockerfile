@@ -18,7 +18,7 @@ RUN dpkg --add-architecture amd64 \
 FROM debian:trixie-slim
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends busybox dnsmasq-base iproute2 ipxe gunicorn python3-flask libarchive-tools \
+    && apt-get install -y --no-install-recommends busybox ca-certificates dnsmasq-base iproute2 ipxe gunicorn python3-flask libarchive-tools \
     && install -D -m 0644 /usr/lib/ipxe/undionly.kpxe /srv/tftp/undionly.kpxe \
     && rm -rf /var/lib/apt/lists/*
 
@@ -31,4 +31,4 @@ COPY scripts/import-iso.sh scripts/
 COPY web/ web/
 RUN chmod 0755 /usr/local/bin/start-http /usr/local/bin/start-dhcp \
     && install -d -o 65534 -g 65534 /var/lib/andraser \
-    && install -d -m 0700 -o 65534 -g 65534 /var/lib/andraser-collector
+    && install -d -m 0700 -o 65534 -g 65534 /var/lib/andraser-collector /var/lib/andraser-worker

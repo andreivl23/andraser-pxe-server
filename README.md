@@ -179,9 +179,9 @@ your system-info script already collects to `data`.
 ```sh
 event=$(jq -cn --arg event_id "$(cat /proc/sys/kernel/random/uuid)" \
     --arg device_id "$device_id" --arg model "$(cat /sys/class/dmi/id/product_name)" \
-    --arg kernel "$(uname -r)" \
+    --arg serial "$(cat /sys/class/dmi/id/product_serial)" --arg kernel "$(uname -r)" \
     '{event_id:$event_id, type:"system.info", device_id:$device_id,
-      data:{model:$model, kernel:$kernel}}')
+      data:{serial:$serial, model:$model, kernel:$kernel}}')
 send_event "$event"
 ```
 
@@ -205,6 +205,65 @@ The `collector-data` Docker volume persists across normal rebuilds and restarts.
 It grows as clients submit events. A future worker can read the stored JSON
 in ID order and use `type` and `run_id` to group related events. The collector
 only stores records, so the worker can choose its own integrations.
+
+## Check collected devices against Snipe-IT
+
+The optional inventory worker reads saved `system.info` events, looks up the
+hardware serial in Snipe-IT, and asks an OpenAI-compatible model for a review of
+the reported hardware. The Snipe-IT operation is a read-only lookup. The worker
+records the match status and the model's review locally. It accepts both the
+collector's single-row `data.csv` format with a `Serial` column and JSON reports
+with `data.serial`.
+
+Set these connections once in the PXE server's `.env`. The URLs must be reachable
+from the worker container.
+
+| Variable | Value |
+| --- | --- |
+| `WORKER_LLM_API_URL` | OpenAI-compatible API base, such as `http://192.168.88.3:8080/v1` for llama.cpp |
+| `WORKER_LLM_MODEL` | Model ID advertised by the server's `/v1/models` endpoint, such as `Qwen4-35B-A3B` |
+| `WORKER_LLM_TOKEN` | Optional bearer token if the model endpoint requires one |
+| `SNIPE_IT_API_URL` | Snipe-IT base through `/api/v1`, such as `https://inventory.example.com/api/v1` |
+| `SNIPE_IT_TOKEN` | API token for a Snipe-IT user with permission to view assets |
+
+Restrict `.env` with `chmod 600 .env`. Use HTTPS for Snipe-IT to protect its
+token in transit. To confirm the model identifier on a llama.cpp server
+without API authentication, run `curl -fsS http://192.168.88.3:8080/v1/models`.
+
+Start just the worker alongside the running PXE services.
+
+```sh
+docker compose up -d --build worker
+docker compose logs -f worker
+```
+
+The first run checks existing reports in arrival order. The worker resumes
+from the last stored check after a restart. API failures retry the current
+event after 30 seconds. A missing or ambiguous serial match is stored for
+review. Keep the `worker-data` volume paired with its `collector-data` volume
+when backing up or restoring the service.
+
+View the latest checks from the server.
+
+```sh
+docker compose exec -T worker python3 - <<'PY'
+import sqlite3
+
+with sqlite3.connect("file:/var/lib/andraser-worker/inventory.sqlite3?mode=ro", uri=True) as db:
+    for row in db.execute(
+        "SELECT id, received_at, status, asset_id, review FROM checks ORDER BY id DESC LIMIT 10"
+    ):
+        print(*row, sep="\t")
+PY
+```
+
+Client scripts collect data. Server-side workflows own the prompt and choose
+which named connections and operations they use. For future GUI configuration,
+store reusable endpoint and model settings in connection profiles and keep
+tokens in server-side secret storage. A workflow can then select its model,
+API or MCP connections and allowed operations by name. This worker uses HTTP
+for both integrations. The model receives selected hardware fields and the
+matched inventory model name, and has no access to credentials or API tools.
 
 ## Update the PXE server from the browser
 
